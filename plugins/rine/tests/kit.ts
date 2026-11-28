@@ -70,7 +70,14 @@ function createMemFs(): MemFs {
       if (fs.isWriteFailing) throw new Error('EACCES')
       files.set(path, text)
     },
-    exists: async (path) => files.has(path)
+    exists: async (path) => files.has(path),
+    rename: async (from, to) => {
+      if (fs.isWriteFailing) throw new Error('EACCES')
+      const text = files.get(from)
+      if (text === undefined) throw new Error('ENOENT')
+      files.set(to, text)
+      files.delete(from)
+    }
   }
   return fs
 }

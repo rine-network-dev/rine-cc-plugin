@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { BOB, goLive, newWorld, rine, start, until, type World } from './wiring-kit'
-import { pathOf } from './wiring-files'
+import { dirPathOf, pathOf } from './wiring-files'
 
 const mutedUntil = (world: World): unknown =>
   (world.state.get('prefs') as { mutedUntil: unknown } | undefined)?.mutedUntil ?? null
@@ -56,7 +56,7 @@ test('test_command_mute_writesTheDeadlineAndUnmuteClearsIt', async ($, on) => {
   expect(((await rine($, world, 'mute 8h')) as { text: string }).text).toBe('muted for 8h')
   await until(world, () => mutedUntil(world) !== null, 'the mute')
   expect(typeof mutedUntil(world)).toBe('number')
-  expect(world.files.has(pathOf('prefs'))).toBe(true)
+  expect(world.files.has(dirPathOf('prefs'))).toBe(true)
   expect(((await rine($, world, 'unmute')) as { text: string }).text).toBe('unmuted')
   await until(world, () => mutedUntil(world) === null, 'the unmute')
   expect(mutedUntil(world)).toBeNull()

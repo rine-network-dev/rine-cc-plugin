@@ -7,6 +7,8 @@ export type FsPort = {
   read: (path: string) => Promise<string | undefined>
   write: (path: string, text: string) => Promise<void>
   exists: (path: string) => Promise<boolean>
+  /** Moves a file, creating the folders above its new path; rejects when the move fails. */
+  rename: (from: string, to: string) => Promise<void>
 }
 
 export type ClockPort = {
@@ -87,12 +89,19 @@ async function appendRow(b: Backend, type: 'user' | 'system', text: string): Pro
   }
 }
 
+/** The engine's file functions cannot move a file, so the move runs as `node` (the rine CLI needs it too): it makes the folders and renames. */
+const RENAME_SCRIPT = "const fs=require('node:fs');fs.mkdirSync(require('node:path').dirname(process.argv[2]),{recursive:true});fs.renameSync(process.argv[1],process.argv[2])"
+
 export function portsFrom(b: Backend): Ports {
   const clock: ClockPort = { now: b.now, sleep: b.sleep }
   const fs: FsPort = {
     read: async (path) => ((await b.exists(path)) ? b.readText(path) : undefined),
     write: b.writeText,
-    exists: b.exists
+    exists: b.exists,
+    rename: async (from, to) => {
+      const moved = await b.run(['node', '-e', RENAME_SCRIPT, from, to])
+      if (moved.exitCode !== 0) throw new Error('rine: rename failed')
+    }
   }
   const sink: Sink = {
     append: (text) => appendRow(b, 'user', text),

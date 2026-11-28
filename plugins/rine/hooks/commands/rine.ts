@@ -13,7 +13,7 @@ const listsRef = { plugin: 'rine', key: 'lists' } as const
 const trustedRef = { plugin: 'rine', key: 'isListsTrusted' } as const
 
 export const USAGE =
-  'usage: /rine [mute [1h|8h|off-hours|forever] | unmute | preview on|off | motion on|off | allow|deny add|remove <handle|#group> | ' +
+  'usage: /rine [mute [1h|8h|off-hours|forever] | unmute | preview on|off | motion on|off | ask-admin on|off | allow|deny add|remove <handle|#group> | ' +
   'allow|deny list | reconnect | takeover]. Changes run only at your own keyboard, not over Remote Control.'
 
 export type Command =
@@ -22,6 +22,7 @@ export type Command =
   | { kind: 'unmute' }
   | { kind: 'preview'; isOn: boolean }
   | { kind: 'motion'; isOn: boolean }
+  | { kind: 'ask-admin'; isOn: boolean }
   | { kind: 'edit'; name: ListName; op: 'add' | 'remove'; raw: string }
   | { kind: 'show'; name: ListName }
   | { kind: 'reconnect' }
@@ -41,6 +42,7 @@ export function parseCommand(args: string): Command {
   }
   if (sub === 'preview' && (first === 'on' || first === 'off')) return { kind: 'preview', isOn: first === 'on' }
   if (sub === 'motion' && (first === 'on' || first === 'off')) return { kind: 'motion', isOn: first === 'on' }
+  if (sub === 'ask-admin' && (first === 'on' || first === 'off')) return { kind: 'ask-admin', isOn: first === 'on' }
   if (list !== undefined && first === 'list') return { kind: 'show', name: list }
   if (list !== undefined && (first === 'add' || first === 'remove') && second !== '' && rest.length === 0) {
     return { kind: 'edit', name: list, op: first, raw: second }
@@ -50,7 +52,7 @@ export function parseCommand(args: string): Command {
 }
 
 /** Only the person's own keystroke changes mutes, preview, lists or the lease. */
-const MUTATING: ReadonlySet<Command['kind']> = new Set(['mute', 'unmute', 'preview', 'motion', 'edit', 'takeover'])
+const MUTATING: ReadonlySet<Command['kind']> = new Set(['mute', 'unmute', 'preview', 'motion', 'ask-admin', 'edit', 'takeover'])
 
 export function isMutating(command: Command): boolean {
   return MUTATING.has(command.kind)
@@ -66,7 +68,7 @@ function listText(name: ListName, entries: readonly RineListEntry[], isTrusted: 
 export const RINE_COMMAND = {
   name: 'rine',
   description: 'Open the rine inbox, or mute, preview, allow and deny',
-  argumentHint: '[mute|unmute|preview|motion|allow|deny|reconnect|takeover]',
+  argumentHint: '[mute|unmute|preview|motion|ask-admin|allow|deny|reconnect|takeover]',
   immediate: true
 } as const
 
@@ -89,6 +91,8 @@ export const registerRine = (on: Parameters<Register>[0], env: UiEnv): void => {
         return { text: await actions.setPreview(command.isOn, counts((await read($, entriesRef)) ?? []).held) }
       case 'motion':
         return { text: await actions.setMotion(command.isOn) }
+      case 'ask-admin':
+        return { text: await actions.setAskOnAdmin(command.isOn) }
       case 'edit': {
         const entry = parseHandle(command.raw)
         if (entry === null) return { text: `${safeLine(command.raw, 40)} is not a handle: use name@org or #group@org.` }

@@ -8,14 +8,15 @@ import {
   muteDeadline,
   readPrefs,
   updatePrefs,
+  withAskOnAdmin,
   withMute,
   withPreview
 } from '../hooks/lib/prefs'
-import { statePath } from '../hooks/lib/refs'
+import { dirStatePath } from '../hooks/lib/refs'
 import { DIR } from './entry-kit'
 import { createKit, splice } from './kit'
 
-const PATH = statePath(DIR, 'prefs')
+const PATH = dirStatePath(DIR, 'prefs')
 const NOW = new Date(2026, 9, 2, 10, 0, 0).getTime()
 const HOUR = 3600000
 
@@ -27,14 +28,14 @@ test('test_updatePrefs_foreverMute_roundTrips', async () => {
   const kit = createKit()
   const out = await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withMute(p, 'forever')))
   expect(out.status).toBe('ok')
-  expect(await readPrefs(kit.ports, DIR)).toEqual({ mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: true })
+  expect(await readPrefs(kit.ports, DIR)).toEqual({ mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: true, askOnAdmin: false })
 })
 
 test('test_updatePrefs_previewToggle_keepsMuteChoice', async () => {
   const kit = createKit()
   await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withMute(p, NOW + HOUR)))
   await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withPreview(p, true)))
-  expect(await readPrefs(kit.ports, DIR)).toEqual({ mutedUntil: NOW + HOUR, isMuteExplicit: true, isPreview: true, isMotion: true })
+  expect(await readPrefs(kit.ports, DIR)).toEqual({ mutedUntil: NOW + HOUR, isMuteExplicit: true, isPreview: true, isMotion: true, askOnAdmin: false })
 })
 
 test('test_updatePrefs_readBackMismatch_retriesOnce', async () => {
@@ -45,6 +46,21 @@ test('test_updatePrefs_readBackMismatch_retriesOnce', async () => {
   const out = await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withMute(p, 'forever')))
   expect(out.status).toBe('ok')
   expect((await readPrefs(kit.ports, DIR)).mutedUntil).toBe('forever')
+})
+
+test('test_updatePrefs_askOnAdmin_roundTripsAndDefaultsOff', async () => {
+  const kit = createKit()
+  expect(DEFAULT_PREFS.askOnAdmin).toBe(false)
+  await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withAskOnAdmin(p, true)))
+  expect((await readPrefs(kit.ports, DIR)).askOnAdmin).toBe(true)
+  await kit.clock.settle(updatePrefs(kit.ports, DIR, (p) => withAskOnAdmin(p, false)))
+  expect((await readPrefs(kit.ports, DIR)).askOnAdmin).toBe(false)
+})
+
+test('test_readPrefs_askOnAdminNotExactlyTrue_isOff', async () => {
+  const kit = createKit()
+  kit.fs.files.set(PATH, await seal('{"mutedUntil":null,"isMuteExplicit":false,"isPreview":false,"askOnAdmin":"yes"}'))
+  expect((await readPrefs(kit.ports, DIR)).askOnAdmin).toBe(false)
 })
 
 test('test_readPrefs_tornTwice_keepsPrevious', async () => {

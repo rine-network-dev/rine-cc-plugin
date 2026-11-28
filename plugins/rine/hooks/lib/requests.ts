@@ -1,7 +1,7 @@
 import { readSealed, updateSealed } from './envelope'
 import { isRecord } from './narrow'
 import type { Ports } from './ports'
-import { statePath } from './refs'
+import { agentStatePath } from './refs'
 
 export const REQUESTS_CAP = 200
 
@@ -29,8 +29,8 @@ function normalizeRequests(value: unknown): RineRequest[] | null {
 }
 
 /** The requests on file. An absent or unknown file reads as none; the owner asks again in 5 s. */
-export async function readRequests(ports: Pick<Ports, 'fs' | 'clock'>, rineDir: string): Promise<RineRequest[]> {
-  const sealed = await readSealed(ports, statePath(rineDir, 'requests'))
+export async function readRequests(ports: Pick<Ports, 'fs' | 'clock'>, rineDir: string, agentId: string): Promise<RineRequest[]> {
+  const sealed = await readSealed(ports, agentStatePath(rineDir, agentId, 'requests'))
   return (sealed.status === 'ok' ? normalizeRequests(sealed.value) : null) ?? []
 }
 
@@ -46,6 +46,7 @@ export function pendingRequests(requests: readonly RineRequest[], appliedIds: re
 export async function submitRequest(
   ports: Pick<Ports, 'fs' | 'clock' | 'random'>,
   rineDir: string,
+  agentId: string,
   kind: RequestKind,
   entryId: string,
   appliedIds: readonly string[]
@@ -55,7 +56,7 @@ export async function submitRequest(
   const request: RineRequest = { id: `${at.toString(36)}-${salt}`, kind, entryId, at }
   const outcome = await updateSealed<RequestsFile>(
     ports,
-    statePath(rineDir, 'requests'),
+    agentStatePath(rineDir, agentId, 'requests'),
     (current) => {
       const stored = current.status === 'ok' ? normalizeRequests(current.value) : null
       const kept = pendingRequests(stored ?? [], appliedIds).filter((other) => other.id !== request.id)

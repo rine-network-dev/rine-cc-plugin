@@ -2,9 +2,9 @@ import type { RinePrefs } from '../../types/index'
 import { readSealed, updateSealed, type Updated } from './envelope'
 import { isRecord } from './narrow'
 import type { Ports } from './ports'
-import { statePath } from './refs'
+import { dirStatePath } from './refs'
 
-export const DEFAULT_PREFS: RinePrefs = { mutedUntil: null, isMuteExplicit: false, isPreview: false, isMotion: true }
+export const DEFAULT_PREFS: RinePrefs = { mutedUntil: null, isMuteExplicit: false, isPreview: false, isMotion: true, askOnAdmin: false }
 
 export type MuteSpec = '1h' | '8h' | 'off-hours' | 'forever'
 
@@ -19,7 +19,8 @@ function normalizePrefs(value: unknown): RinePrefs | null {
     mutedUntil: muted === 'forever' ? 'forever' : isTimed ? muted : null,
     isMuteExplicit: value.isMuteExplicit === true,
     isPreview: value.isPreview === true,
-    isMotion: value.isMotion !== false
+    isMotion: value.isMotion !== false,
+    askOnAdmin: value.askOnAdmin === true
   }
 }
 
@@ -29,7 +30,7 @@ export async function readPrefs(
   rineDir: string,
   previous: RinePrefs = DEFAULT_PREFS
 ): Promise<RinePrefs> {
-  const sealed = await readSealed(ports, statePath(rineDir, 'prefs'))
+  const sealed = await readSealed(ports, dirStatePath(rineDir, 'prefs'))
   if (sealed.status === 'absent') return DEFAULT_PREFS
   return (sealed.status === 'ok' ? normalizePrefs(sealed.value) : null) ?? previous
 }
@@ -41,7 +42,7 @@ export async function updatePrefs(
   edit: (prefs: RinePrefs) => RinePrefs | undefined,
   previous: RinePrefs = DEFAULT_PREFS
 ): Promise<Updated<RinePrefs>> {
-  return updateSealed<RinePrefs>(ports, statePath(rineDir, 'prefs'), (current) => {
+  return updateSealed<RinePrefs>(ports, dirStatePath(rineDir, 'prefs'), (current) => {
     const stored = current.status === 'ok' ? normalizePrefs(current.value) : null
     return edit(stored ?? (current.status === 'absent' ? DEFAULT_PREFS : previous))
   })
@@ -69,6 +70,10 @@ export function withPreview(prefs: RinePrefs, isPreview: boolean): RinePrefs {
 
 export function withMotion(prefs: RinePrefs, isMotion: boolean): RinePrefs {
   return { ...prefs, isMotion }
+}
+
+export function withAskOnAdmin(prefs: RinePrefs, askOnAdmin: boolean): RinePrefs {
+  return { ...prefs, askOnAdmin }
 }
 
 export function legacyPausePath(rineDir: string): string {

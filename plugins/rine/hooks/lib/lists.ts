@@ -2,7 +2,7 @@ import type { RineList, RineListEntry, RineLists } from '../../types/index'
 import { digestHex, readSealed, updateSealed, type Sealed, type Updated } from './envelope'
 import { isRecord } from './narrow'
 import type { Ports } from './ports'
-import { statePath } from './refs'
+import { agentStatePath } from './refs'
 
 export const MAX_ENTRIES = 200
 export const EMPTY_LISTS: RineLists = { allow: [], deny: [] }
@@ -132,10 +132,10 @@ function absentView(known: readonly string[]): ListsView {
 
 /** An unknown file keeps the last good view; with none, it reads as an absent one. */
 export async function readLists(
-  ports: FileIo, trust: TrustPort, rineDir: string, previous: ListsView = EMPTY_VIEW
+  ports: FileIo, trust: TrustPort, rineDir: string, agentId: string, previous: ListsView = EMPTY_VIEW
 ): Promise<ListsView> {
   const known = await trust.load()
-  const sealed = await readSealed(ports, statePath(rineDir, 'lists'))
+  const sealed = await readSealed(ports, agentStatePath(rineDir, agentId, 'lists'))
   if (sealed.status === 'absent') return absentView(known)
   const lists = sealed.status === 'ok' ? normalizeLists(sealed.value) : null
   if (sealed.status !== 'ok' || lists === null) return previous.digest === null ? absentView(known) : previous
@@ -163,11 +163,11 @@ async function baseOf(current: Sealed, trust: TrustPort, previous: ListsView): P
  * written but stays untrusted, because only Confirm re-trusts what an outside writer put there.
  */
 export async function updateLists(
-  ports: FileIo, trust: TrustPort, rineDir: string,
+  ports: FileIo, trust: TrustPort, rineDir: string, agentId: string,
   edit: (lists: RineLists, isTrusted: boolean) => RineLists | undefined, previous: ListsView = EMPTY_VIEW
 ): Promise<Updated<RineLists>> {
   const seen: { saved: { base: string | null; next: string } | null } = { saved: null }
-  const out = await updateSealed<RineLists>(ports, statePath(rineDir, 'lists'), async (current) => {
+  const out = await updateSealed<RineLists>(ports, agentStatePath(rineDir, agentId, 'lists'), async (current) => {
     const base = await baseOf(current, trust, previous)
     const next = edit(base.lists, base.isTrusted)
     if (next !== undefined && base.isTrusted) {
@@ -185,8 +185,8 @@ export async function updateLists(
 }
 
 /** The pane's Confirm: trusts the file as it stands (an absent one as empty). Null when the file is unreadable. */
-export async function confirmLists(ports: FileIo, trust: TrustPort, rineDir: string): Promise<ListsView | null> {
-  const sealed = await readSealed(ports, statePath(rineDir, 'lists'))
+export async function confirmLists(ports: FileIo, trust: TrustPort, rineDir: string, agentId: string): Promise<ListsView | null> {
+  const sealed = await readSealed(ports, agentStatePath(rineDir, agentId, 'lists'))
   if (sealed.status === 'absent') {
     await trust.save([])
     return EMPTY_VIEW

@@ -16,9 +16,13 @@ function base(overrides: Overrides = {}): StatusInput {
       handle: 'alice@acme.rine.network',
       agentId: 'a-1',
       configDir: '/cfg',
+      source: null,
+      copiedFrom: null,
+      hasAdminTier: false,
       cliVersion: '0.22.0',
       isBelowFloor: false,
       isStateWritable: true,
+      issue: null,
       ...identity
     },
     stream: {
@@ -36,6 +40,7 @@ function base(overrides: Overrides = {}): StatusInput {
     held: 0,
     now: 1_000_000,
     wokeAt: null,
+    isAdminAskBroken: false,
     ...rest
   }
 }
@@ -129,7 +134,7 @@ test('test_statusText_failurePhaseWithMuteAndPreview_hidesBoth', async () => {
 
 test('test_statusText_belowFloor_appendsCliSuffix', async () => {
   const input = base({ identity: { isBelowFloor: true, cliVersion: '0.19.0' } })
-  expect(statusText(input)).toBe('rine \u25cf alice@acme · CLI 0.19.0 < 0.22.0')
+  expect(statusText(input)).toBe('rine \u25cf alice@acme · CLI 0.19.0 < 0.25.0')
 })
 
 test('test_statusText_stateReadOnly_appendsSuffix', async () => {
@@ -183,4 +188,40 @@ test('test_formatDuration_justOverAMinute_roundsUpToOneMinute', async () => {
 
 test('test_formatDuration_justOverAnHour_roundsUpToTwoHours', async () => {
   expect(formatDuration(3600001)).toBe('2h')
+})
+
+test('test_statusText_severalAgents_namesTheFixAndNeverSaysRetrying', () => {
+  const text = statusText(base({ identity: { agentId: null, handle: null, issue: 'several-agents' } }))
+  expect(text).toBe('rine · several agents · /rine-identity')
+  expect(text).not.toContain('retrying')
+})
+
+test('test_statusText_unreachable_keepsTheRetryingText', () => {
+  expect(statusText(base({ identity: { agentId: null, issue: 'unreachable' } }))).toBe('rine · identity unknown · retrying')
+})
+
+test('test_statusText_liveWithASource_namesIt', () => {
+  for (const source of ['project', 'global', 'env'] as const) {
+    expect(statusText(base({ identity: { source } }))).toBe(`rine ● alice@acme · ${source}`)
+  }
+})
+
+test('test_statusText_peerAndFailureTexts_carryTheSource', () => {
+  const identity = { source: 'global' } as const
+  expect(statusText(base({ identity, stream: { phase: 'peer', ownerCwd: null }, unread: 1 }))).toBe('rine ⇄ alice@acme · 1 unread · stream in another session · global')
+  expect(statusText(base({ identity, stream: { phase: 'connecting' } }))).toBe('rine ◌ connecting… · global')
+})
+
+test('test_statusText_aCopiedIdentity_isFlagged', () => {
+  expect(statusText(base({ identity: { source: 'project', copiedFrom: '/other/.rine' } }))).toBe('rine ● alice@acme · project · copy?')
+  expect(statusText(base({ identity: { source: null, copiedFrom: '/other/.rine' } }))).toBe('rine ● alice@acme · copy?')
+})
+
+test('test_statusText_noAgent_hasNoSourceWord', () => {
+  expect(statusText(base({ identity: { agentId: null, handle: null, issue: 'several-agents', source: 'global' } }))).toBe('rine · several agents · /rine-identity')
+})
+
+test('test_statusText_adminAskCatalogUnreadable_showsTheProblem', () => {
+  expect(statusText(base({ isAdminAskBroken: true }))).toBe('rine ● alice@acme · ask-admin: catalog unreadable')
+  expect(statusText(base({ isAdminAskBroken: false }))).toBe('rine ● alice@acme')
 })

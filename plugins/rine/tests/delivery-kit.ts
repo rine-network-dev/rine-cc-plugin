@@ -28,7 +28,7 @@ export function makeView(over: Partial<DeliveryView> = {}): DeliveryView {
   return {
     entries: [],
     mode: 'ready',
-    identity: { handle: 'me@acme.rine.network', agentId: OWN, configDir: DIR, cliVersion: '1.0.0', isBelowFloor: false, isStateWritable: true },
+    identity: { handle: 'me@acme.rine.network', agentId: OWN, configDir: DIR, cliVersion: '1.0.0', isBelowFloor: false, isStateWritable: true, issue: null },
     lists: { lists: { allow: [], deny: [] }, digest: null, isTrusted: true },
     isPreview: false,
     isMuted: false,

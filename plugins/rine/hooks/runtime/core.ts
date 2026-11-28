@@ -10,6 +10,7 @@ import type { Memory } from './memory'
 /** The parts that exist once the mode is `ready` and the identity is known. */
 export type Live = {
   rineDir: string
+  agentId: string
   lease: Lease
   supervisor: Supervisor
   delivery: Delivery
@@ -19,6 +20,13 @@ export type Live = {
   changed: () => void
 }
 
-export type Core = { host: Host; ports: Ports; mem: Memory; live: () => Live | null }
+export type Core = {
+  host: Host
+  ports: Ports
+  mem: Memory
+  live: () => Live | null
+  /** Settles once the first detection has loaded the prefs (or failed to); at once before the session has started. */
+  prefsReady: () => Promise<void>
+}
 
 export const UNTRUSTED_TOAST = 'rine: lists changed outside /rine; review them in the inbox pane (wake is off until you confirm)'

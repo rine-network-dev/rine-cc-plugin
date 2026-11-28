@@ -25,22 +25,27 @@ export function createUiEnv(session: Session): UiEnv {
     },
     editPrefs: async (edit) => {
       if (dir() === '') return 'failed'
-      const done = await updatePrefs(ports, dir(), edit, mem.get().prefs)
-      if (done.status === 'ok') mem.set({ prefs: done.value })
+      const latch = host.flag('ask-admin', dir())
+      const isLatched = await latch.isOn()
+      const done = await updatePrefs(ports, dir(), (stored) => edit(isLatched ? { ...stored, askOnAdmin: true } : stored), mem.get().prefs)
+      if (done.status === 'ok') {
+        mem.set({ prefs: done.value })
+        await latch.set(done.value.askOnAdmin)
+      }
       return done.status
     },
     editLists: async (edit) => {
       const live = session.core.live()
       if (live === null) return 'failed'
-      const done = await updateLists(ports, live.trust, dir(), edit, mem.get().lists)
+      const done = await updateLists(ports, live.trust, dir(), live.agentId, edit, mem.get().lists)
       if (done.status !== 'ok') return done.status
-      const view = await readLists(ports, live.trust, dir(), mem.get().lists)
+      const view = await readLists(ports, live.trust, dir(), live.agentId, mem.get().lists)
       mem.set({ lists: view })
       return view.isTrusted ? 'ok' : 'untrusted'
     },
     confirmLists: async () => {
       const live = session.core.live()
-      const view = live === null ? null : await confirmLists(ports, live.trust, dir())
+      const view = live === null ? null : await confirmLists(ports, live.trust, dir(), live.agentId)
       if (view !== null) mem.set({ lists: view })
       return view !== null
     },

@@ -1,12 +1,14 @@
-import { read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import { read, update, type EngineInterface, type Register } from 'claude-code'
 import { registerRine, RINE_COMMAND } from './commands/rine'
-import { guardFailed, GUARDED_FILE_TOOLS, GUARDED_READ_TOOLS, GUARDED_SHELL_TOOLS } from './lib/guard'
+import { guardFailed, GUARDED_TOOLS } from './lib/guard'
+import type { RealPath } from './lib/guard-paths'
 import type { Backend } from './lib/ports'
 import { createPreviewTexts } from './lib/preview'
 import { TOOL_PATTERN } from './lib/refs'
+import { registerAdmin } from './register-admin'
 import { createOrg, registerOrg } from './register-org'
-import type { Host, Published, Recalled } from './runtime/host'
+import type { EnvName, Host, Published, Recalled } from './runtime/host'
+import { flagIn } from './runtime/host-flag'
 import { createRuntime, type Runtime } from './runtime/runtime'
 import { delegateUi } from './runtime/ui-env'
 import { registerBand } from './ui/band'
@@ -37,8 +39,6 @@ const orgRevRef = { plugin: 'rine', key: 'orgRev' } as const
 
 /** Decrypted preview text lives here, never in `$.state`; the band and the pane draw it through `previews.of`. */
 const previews = createPreviewTexts()
-
-const GUARDED = new RegExp(`^(${[...GUARDED_FILE_TOOLS, ...GUARDED_READ_TOOLS, ...GUARDED_SHELL_TOOLS].join('|')})$`)
 
 /** `messageCount` reads the API form, the one a `turn.step`'s `messageCount` counts; the row form can run ahead of it. */
 export function backendFor($: EngineInterface): Backend {
@@ -100,27 +100,31 @@ async function recallState($: EngineInterface): Promise<Recalled> {
 }
 
 function hostFor($: EngineInterface): Host {
+  // `$.env.get` takes a literal name so the engine can list the variables a module reads: each row spells its own.
+  const realPath: RealPath = async (path) => (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath
+  const env: Record<EnvName, () => Promise<string | undefined>> = {
+    rineConfigDir: () => $.env.get('RINE_CONFIG_DIR'),
+    home: () => $.env.get('HOME'),
+    claudeConfigDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
+    ownerDir: () => $.env.get('RINE_OWNER_DIR'),
+    projectDir: () => $.env.get('CLAUDE_PROJECT_DIR')
+  }
   return {
     backend: backendFor($),
-    // `$.env.get` takes a literal name so the engine can list the variables a module reads.
-    env: (name) => {
-      if (name === 'rineConfigDir') return $.env.get('RINE_CONFIG_DIR')
-      if (name === 'home') return $.env.get('HOME')
-      if (name === 'ownerDir') return $.env.get('RINE_OWNER_DIR')
-      return $.env.get('CLAUDE_CONFIG_DIR')
-    },
+    env: (name) => env[name](),
     publish: (patch) => publishState($, patch),
     recall: () => recallState($),
     setPreview: async (id, { text, ...flags }) => {
       previews.keep(id, text)
       await update($, { ...previewRef, id }, () => flags)
     },
-    realPath: async (path) => (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath,
+    realPath,
     loadDigests: async (key) => {
       const kept = await $.store.get(key)
       return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === 'string') : []
     },
     saveDigests: (key, digests) => $.store.set(key, [...digests]),
+    flag: flagIn({ get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value) }, realPath),
     spawn: (argv, env) => {
       const child = $.process.spawn({ argv, env })
       return { next: () => child.next(), return: () => child.return({ code: null, signal: 'SIGTERM' }) }
@@ -134,8 +138,7 @@ function hostFor($: EngineInterface): Host {
       return () => timer.cancel()
     },
     status: (text) => $.ui.status(text),
-    sessionId: () => $.session.id(),
-    cwd: () => $.session.cwd()
+    sessionId: () => $.session.id()
   }
 }
 
@@ -151,7 +154,7 @@ const runtimeOf = ($: EngineInterface): Runtime => {
   org.bind(() => ({
     host: hostFor($),
     ack: { load: (key) => $.store.get(key), save: (key, value) => $.store.set(key, value) },
-    draw: orgDrawOf($)
+    draw: orgDrawOf($), configDir: () => runtime?.configDir() ?? ''
   }))
   return (runtime ??= createRuntime(hostFor($)))
 }
@@ -163,6 +166,7 @@ export const register: Register = (on) => {
   registerOrg(on, org)
   registerToolCards(on)
   registerRine(on, ui)
+  registerAdmin(on, async (e) => (await runtime?.askAdmin(e)) ?? null)
 
   on('session.start', async ($, e, next) => {
     await $.command.register(RINE_COMMAND)
@@ -202,7 +206,7 @@ export const register: Register = (on) => {
     runtimeOf($).prompt(e)
     return next(e)
   })
-  on('tool.call', { tool: GUARDED }, async ($, e, next) => (await runtimeOf($).guard(e)) ?? next(e)).catch(() => guardFailed())
+  on('tool.call', { tool: GUARDED_TOOLS }, async ($, e, next) => (await runtimeOf($).guard(e)) ?? next(e)).catch(() => guardFailed())
   on('tool.call', { tool: TOOL_PATTERN }, async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId === undefined && ran.deny === undefined && !ran.isError) {

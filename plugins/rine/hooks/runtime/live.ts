@@ -4,7 +4,7 @@ import { createLease, newNonce } from '../lib/lease'
 import { createLedgerWriter, loadLedger } from '../lib/ledger-file'
 import { adoptMerged, mergeEntries } from '../lib/ledger'
 import { pinIds, readLists, updateLists, type TrustPort } from '../lib/lists'
-import { hasLegacyPause, isMuted, readPrefs } from '../lib/prefs'
+import { hasLegacyPause, isMuted } from '../lib/prefs'
 import { createSupervisor } from '../lib/supervisor'
 import { UNTRUSTED_TOAST, type Core, type Live } from './core'
 
@@ -20,15 +20,13 @@ export async function buildLive(core: Core, identity: RineIdentity, agentId: str
   const dir = identity.configDir
   const trust = await trustFor(core, agentId, dir)
   const before = mem.get()
-  const [prefs, lists, ledger, isLegacyPaused] = await Promise.all([
-    readPrefs(ports, dir, before.prefs),
-    readLists(ports, trust, dir),
-    loadLedger(ports, dir),
+  const [lists, ledger, isLegacyPaused] = await Promise.all([
+    readLists(ports, trust, dir, agentId),
+    loadLedger(ports, dir, agentId),
     hasLegacyPause(ports, dir)
   ])
   const nonce = before.leaseNonce ?? newNonce(ports.random)
   mem.set({
-    prefs,
     lists,
     isLegacyPaused,
     leaseNonce: nonce,
@@ -39,7 +37,7 @@ export async function buildLive(core: Core, identity: RineIdentity, agentId: str
 
   const lease = createLease(ports, { rineDir: dir, nonce, agentId, sessionId: await host.sessionId(), cwd })
   const carried = new Set(ledger.entries.map((entry) => entry.id))
-  const writer = createLedgerWriter(ports, dir, {
+  const writer = createLedgerWriter(ports, dir, agentId, {
     snapshot: () => ({ v: 1, entries: mem.get().entries, appliedRequests: mem.get().appliedRequests }),
     onMerged: (merged, droppedHeld, written) => {
       mem.set({ entries: adoptMerged(mem.get().entries, written.entries, merged.entries) })
@@ -65,8 +63,8 @@ export async function buildLive(core: Core, identity: RineIdentity, agentId: str
     carried: () => carried,
     changed,
     pinSender: async (sender) => {
-      await updateLists(ports, trust, dir, (all, isTrusted) => (isTrusted ? pinIds(all, sender) : undefined), mem.get().lists)
-      mem.set({ lists: await readLists(ports, trust, dir, mem.get().lists) })
+      await updateLists(ports, trust, dir, agentId, (all, isTrusted) => (isTrusted ? pinIds(all, sender) : undefined), mem.get().lists)
+      mem.set({ lists: await readLists(ports, trust, dir, agentId, mem.get().lists) })
     },
     onWoke: (at) => mem.set({ wokeAt: at }),
     log: host.backend.log
@@ -85,5 +83,5 @@ export async function buildLive(core: Core, identity: RineIdentity, agentId: str
     },
     dir
   )
-  return { rineDir: dir, lease, supervisor, delivery, writer, trust, changed }
+  return { rineDir: dir, agentId, lease, supervisor, delivery, writer, trust, changed }
 }

@@ -185,7 +185,7 @@ for (const surface of SURFACES) {
   })
 
   test(`test_pane_mutedSession_offersUnmute_on_${surface}`, async ($, on) => {
-    seedUi(on, { entries: [], prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false } })
+    seedUi(on, { entries: [], prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false, askOnAdmin: false } })
     const ui = await mount($)
     expect(await labelsOf(ui)).toContain('Unmute')
     expect(await ui.find({ type: 'Text', text: /muted/ })).toBeDefined()

@@ -51,7 +51,7 @@ test('test_guard_checkThrows_deniesTheCall', async ($, on) => {
   const world = newWorld(on)
   await start($, world)
   await goLive(world)
-  world.isCwdFailing = true
+  world.isEnvFailing = true
   const answer = await $.tool.call({ tool: 'Write', file_path: '/proj/a.txt', content: 'x' } as never)
   expect(answer).toEqual({ deny: 'rine: the file guard failed, so the call is not allowed.' })
 })

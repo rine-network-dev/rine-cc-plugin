@@ -7,8 +7,9 @@
 # the environment, so each leg stays auth-less even when the container carries a token.
 #
 #   Leg 1  module load from a scratch copy: the `hooks module rine@inline loaded` line, the
-#          event list it advertises, no classic SessionStart hook, no `rine` process spawned,
-#          the MCP server connecting, and the skills loading.
+#          event list it advertises, no classic SessionStart hook, one `rine` process spawned,
+#          the offline `rine --json identity list` and nothing else, the MCP server
+#          connecting, and the skills loading.
 #   Leg 2  the tool-name constant in hooks/lib/refs.ts must match the tool names the engine
 #          actually reports for the plugin's MCP server, measured with a throwaway module added
 #          to the COPY only.
@@ -39,7 +40,7 @@ run_headless() {
         ${pa[@]+"${pa[@]}"} --debug-file "$log" > "$log.out" 2> "$log.err" )
 }
 
-# The no-spawn assertion in leg 1 is only worth anything if the instrument can see a spawn, so
+# The spawn assertion in leg 1 is only worth anything if the instrument can see a spawn, so
 # the shim is proved before it is used.
 cat > "$SHIM/rine" <<EOF
 #!/usr/bin/env bash
@@ -51,9 +52,9 @@ PATH="$SHIM:$PATH" rine --probe
 SHIM_LINES=0
 [ -f "$RINE_LOG" ] && SHIM_LINES="$(wc -l < "$RINE_LOG")"
 if [ "$SHIM_LINES" = "1" ]; then
-    pass "leg1 PATH shim records a rine invocation (the no-spawn assertion has an instrument)"
+    pass "leg1 PATH shim records a rine invocation (the spawn assertion has an instrument)"
 else
-    fail "leg1 the PATH shim is broken (${SHIM_LINES} lines in rine-calls.log, want 1) — the no-spawn assertion would be vacuous"
+    fail "leg1 the PATH shim is broken (${SHIM_LINES} lines in rine-calls.log, want 1) — the spawn assertion would be vacuous"
 fi
 rm -f "$RINE_LOG"
 
@@ -85,10 +86,16 @@ leg1() {
         pass "leg1 no classic SessionStart hook ran"
     fi
 
-    if [ ! -s "$RINE_LOG" ]; then
-        pass "leg1 no rine process was spawned (the mod makes no \$.process call when not interactive)"
+    # A headless session makes no network call: it runs the offline `rine --json identity list`
+    # once, to learn its dir and whether it is registered, and nothing else.
+    local calls
+    calls="$(cat "$RINE_LOG" 2>/dev/null)"
+    if [ "$calls" = "--json identity list" ]; then
+        pass "leg1 the mod spawned rine exactly once, for the offline identity list"
+    elif [ -z "$calls" ]; then
+        fail "leg1 the mod spawned no rine process — the offline 'rine --json identity list' did not run"
     else
-        fail "leg1 the mod spawned rine :: $(head -1 "$RINE_LOG")"
+        fail "leg1 the mod spawned rine other than one offline identity list :: $(printf '%s' "$calls" | tr '\n' '|')"
     fi
 
     if grep -qF 'MCP server "plugin:rine:rine": Starting connection' "$log" 2>/dev/null; then

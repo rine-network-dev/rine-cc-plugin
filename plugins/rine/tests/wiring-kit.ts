@@ -6,7 +6,21 @@ import { tick } from './tick'
 
 export const T0 = 1_700_000_000_000
 export const CFG = '/cfg'
-export const OWN_ID = 'agent-own'
+export const OWN_ID = '1b4e28ba-2fa1-41d2-883f-0016d3cca427'
+/** What `rine --json whoami` answers in a dir that holds no identity. */
+export const UNREGISTERED_WHOAMI = JSON.stringify({ logged_in: false, config_dir: CFG, source: 'env' })
+/** The operations `rine --json catalog` lists, cut down to what the ask-before-admin check tells apart: agent, admin and reader paths, an alias, and an agent path that prefixes an admin one. */
+export const CATALOG = JSON.stringify({
+  operations: [
+    { id: 'MessageSend', tier: 'agent', risk: 'self-write', cli: 'send', cli_aliases: ['message send'], mcp: 'rine_send' },
+    { id: 'AgentCreate', tier: 'admin', risk: 'self-write', cli: 'agent create', cli_aliases: [], mcp: 'rine_agent_create' },
+    { id: 'OrgFreeze', tier: 'admin', risk: 'irreversible', cli: 'org freeze', cli_aliases: [], mcp: null },
+    { id: 'OrgRulesShow', tier: 'reader', risk: 'read', cli: 'org rules show', cli_aliases: [], mcp: null },
+    { id: 'WalletPolicyShow', tier: 'agent', risk: 'read', cli: 'wallet policy', cli_aliases: [], mcp: null },
+    { id: 'WalletPolicySet', tier: 'admin', risk: 'self-write', cli: 'wallet policy set', cli_aliases: [], mcp: null },
+    { id: 'AuthStatus', tier: 'agent', risk: 'read', cli: 'status', cli_aliases: ['auth status'], mcp: null }
+  ]
+})
 export const OWN_HANDLE = 'alice@acme.rine.network'
 export const BOB = 'bob@acme.rine.network'
 /** The id and sender `frame-lines.ts` `messageLine` carries by default; `rine read` accepts only hex ids. */
@@ -36,8 +50,17 @@ export type World = {
   submitDrop: { reason: string } | null
   /** Set to make every `fs.write` throw. */
   isWriteFailing: boolean
-  isCwdFailing: boolean
+  /** Set to make every `env.get` throw. */
+  isEnvFailing: boolean
+  /** What `rine --json whoami` answers now; a test changes it to model a later registration. */
+  whoami: string
+  /** What `rine --json catalog` answers; null means exit code 1. */
+  catalog: string | null
+  /** What the offline `rine --json identity list` answers, which a headless session reads. */
+  identities: string
   isInteractive: boolean
+  /** The tool calls that got through the plugin's `classic.PreToolUse` hooks to the engine beneath; an ask ends the chain, so it never lands here. */
+  reached: string[]
 }
 
 export type WorldOptions = {
@@ -48,6 +71,12 @@ export type WorldOptions = {
   isInteractive?: boolean
   /** `process.run` rejects, as a host with no CLI does. */
   isRunFailing?: boolean
+  /** What `rine --json whoami` answers; the default is one resolved agent in `CFG`. */
+  whoami?: string
+  /** What `rine --json catalog` answers; the default is a small catalog of one agent, one admin and one reader operation. */
+  catalog?: string | null
+  /** What `rine --json identity list` answers; the default lists nothing. */
+  identities?: string
 }
 
 /** A handler that records an event's `text` and answers with nothing. */
@@ -59,7 +88,7 @@ const recorder = (list: (string | undefined)[]) => async (_$: unknown, e: { text
 const slot = (e: { key: string; id?: string }): string => (e.id === undefined ? e.key : `${e.key}:${e.id}`)
 
 export function newWorld(on: On, options: WorldOptions = {}): World {
-  const files = new Map<string, string>(Object.entries({ [`${CFG}/profiles.json`]: '{}', ...options.files }))
+  const files = new Map<string, string>(Object.entries(options.files ?? {}))
   const world: World = {
     files,
     state: new Map(Object.entries(options.state ?? {})),
@@ -69,11 +98,19 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
     readAnswer: { value: null },
     submitDrop: null,
     isWriteFailing: false,
-    isCwdFailing: false,
+    isEnvFailing: false,
+    whoami: options.whoami ?? JSON.stringify({ principal: `agent:${OWN_ID}`, config_dir: CFG, source: 'env', agent: OWN_HANDLE, agent_id: OWN_ID }),
+    catalog: options.catalog === undefined ? CATALOG : options.catalog,
+    reached: [],
+    identities: options.identities ?? '',
     isInteractive: options.isInteractive ?? true
   }
   mock.store(on, options.store)
-  mock.env(on, { RINE_CONFIG_DIR: CFG, HOME: '/home/u', CLAUDE_CONFIG_DIR: '/home/u/.claude', ...options.env })
+  const env: Record<string, string> = { RINE_CONFIG_DIR: CFG, HOME: '/home/u', CLAUDE_CONFIG_DIR: '/home/u/.claude', ...options.env }
+  on('env.get', async (_$, e) => {
+    if (world.isEnvFailing) throw new Error('EIO')
+    return { value: env[e.name] } as never
+  })
   on('state.get', async (_$, e) => ({ value: { value: world.state.get(slot(e)), version: 1 } }) as never)
   on('state.set', async (_$, e) => {
     world.state.set(slot(e), e.value)
@@ -90,8 +127,17 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
   on('process.run', async (_$, e) => {
     world.runs.push([...e.argv])
     if (options.isRunFailing) throw new Error('spawn rine ENOENT')
-    const identity = JSON.stringify({ agent: OWN_HANDLE, agent_id: OWN_ID })
-    const out = e.argv.includes('--version') ? '0.22.0\n' : e.argv.includes('whoami') ? identity : e.argv.includes('read') ? world.readAnswer.value : ''
+    if (e.argv[0] === 'node' && e.argv[1] === '-e') {
+      const [from, to] = [e.argv[3]!, e.argv[4]!]
+      const text = files.get(from)
+      const isMoved = text !== undefined && !world.isWriteFailing
+      if (isMoved) {
+        files.set(to, text)
+        files.delete(from)
+      }
+      return { value: { exitCode: isMoved ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
+    }
+    const out = e.argv.includes('--version') ? '0.25.0\n' : e.argv.includes('whoami') ? world.whoami : e.argv.includes('identity') ? world.identities : e.argv.includes('catalog') ? world.catalog : e.argv.includes('read') ? world.readAnswer.value : ''
     return { value: { exitCode: out === null ? 1 : 0, stdout: out ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
   })
   const queue: { stream: 'stdout' | 'stderr'; text: string }[] = []
@@ -112,11 +158,12 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
   on('session.start', async () => ({ cwd: '/proj' }) as never)
   on('session.end', async () => ({ sessionId: 'session-1' }) as never)
   on('tool.call', async () => ({ result: 'done' }) as never)
-  on('session.id', async () => ({ value: 'session-1' }) as never)
-  on('session.cwd', async () => {
-    if (world.isCwdFailing) throw new Error('EIO')
-    return { value: '/proj' } as never
+  on('classic.PreToolUse', async (_$, e) => {
+    world.reached.push(e.tool)
+    return {} as never
   })
+  on('session.id', async () => ({ value: 'session-1' }) as never)
+  on('session.cwd', async () => ({ value: '/proj' }) as never)
   on('session.messages', async () => ({ value: [] }) as never)
   on('prompt.compose', async () => ({ sections: [] }) as never)
   on('turn.start', async (_$, e) => ({ turnId: e.turnId }) as never)

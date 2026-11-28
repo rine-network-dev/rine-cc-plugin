@@ -10,6 +10,7 @@ import {
   wakeText
 } from '../hooks/lib/model-text'
 import type { ComposeContext, NoteEntry } from '../hooks/lib/model-text'
+import { hasChoice } from '../hooks/lib/identity-text'
 
 const DOT = '\u00b7'
 
@@ -17,10 +18,14 @@ function ctx(overrides: Partial<ComposeContext> = {}): ComposeContext {
   return {
     mode: 'ready',
     handle: 'bob@acme',
+    source: null,
+    copiedFrom: null,
+    hasChoice: false,
     isPreview: false,
     isMuted: false,
     cliVersion: '0.22.0',
     isBelowFloor: false,
+    issue: null,
     ...overrides
   }
 }
@@ -226,4 +231,57 @@ test('test_noticeText_customAndKnownTypes', async () => {
   expect(noticeText('bob@acme', 'rine.v1.task')).toBe('rine: 1 new message from bob@acme (task)')
   expect(noticeText('bob@acme', 'evil')).toBe('rine: 1 new message from bob@acme (custom)')
   expect(noticeText('bob\x1b[31m@acme', 'rine.v1.task')).toBe('rine: 1 new message from bob@acme (task)')
+})
+
+test('test_composeSection_severalAgents_explainsThePickAndPromisesNoNotifications', () => {
+  const text = composeSection(ctx({ handle: null, issue: 'several-agents' }))
+  expect(text).toContain('several agents')
+  expect(text).toContain('`agent` argument')
+  expect(text).toContain('RINE_AGENT=<name> claude')
+  expect(text).toContain('RINE_CONFIG_DIR=<dir> claude')
+  expect(text).toContain('no notifications arrive')
+  expect(text).not.toContain('New messages are announced')
+})
+
+test('test_composeSection_source_namesWhereTheIdentityComesFrom', () => {
+  expect(composeSection(ctx({ source: 'project' }))).toContain("as bob@acme (this project's own identity).")
+  expect(composeSection(ctx({ source: 'global' }))).toContain('as bob@acme (the machine-wide identity).')
+  expect(composeSection(ctx({ source: 'env' }))).toContain('as bob@acme (an identity chosen by the environment).')
+  expect(composeSection(ctx({ source: null }))).toContain('as bob@acme.')
+  expect(composeSection(ctx({ mode: 'headless', source: 'global' }))).toContain('as bob@acme (the machine-wide identity).')
+})
+
+test('test_composeSection_hasChoice_offersAProjectAgent', () => {
+  const offer = 'This session acts as bob@acme; /rine-identity gives a project its own agent.'
+  expect(composeSection(ctx({ hasChoice: true }))).toContain(offer)
+  expect(composeSection(ctx({ hasChoice: false }))).not.toContain('/rine-identity')
+  expect(composeSection(ctx({ hasChoice: true, handle: null }))).not.toContain('/rine-identity')
+})
+
+test('test_composeSection_aCopy_warnsAboutGroupState', () => {
+  const text = composeSection(ctx({ copiedFrom: '/other/.rine' }))
+  expect(text).toContain('looks like a copy of "/other/.rine"')
+  expect(text).toContain('corrupt group state')
+  expect(composeSection(ctx())).not.toContain('copy')
+})
+
+test('test_composeSection_copiedFromWithEscapes_isScrubbed', () => {
+  const text = composeSection(ctx({ copiedFrom: '/x\x1b[31m\u202e/.rine' }))
+  expect(text).not.toContain('\x1b')
+  expect(text).not.toContain('\u202e')
+})
+
+test('test_hasChoice_globalIdentityWithAdminTier_isTrue', () => {
+  expect(hasChoice({ source: 'global', hasAdminTier: true, issue: null })).toBe(true)
+})
+
+test('test_hasChoice_severalAgentsPending_isTrue', () => {
+  expect(hasChoice({ source: 'global', hasAdminTier: false, issue: 'several-agents' })).toBe(true)
+})
+
+test('test_hasChoice_projectOrEnvSourceOrNoAdminTier_isFalse', () => {
+  expect(hasChoice({ source: 'project', hasAdminTier: true, issue: null })).toBe(false)
+  expect(hasChoice({ source: 'env', hasAdminTier: true, issue: null })).toBe(false)
+  expect(hasChoice({ source: 'global', hasAdminTier: false, issue: null })).toBe(false)
+  expect(hasChoice({ source: null, hasAdminTier: true, issue: null })).toBe(false)
 })

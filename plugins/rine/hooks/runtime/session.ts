@@ -1,12 +1,16 @@
 import { RENEW_EVERY_MS } from '../lib/lease'
 import { markRead } from '../lib/ledger'
-import { detectMode } from '../lib/mode'
+import { detectMode, IdentityIssue } from '../lib/mode'
+import { nonEmpty } from '../lib/narrow'
 import { portsFrom } from '../lib/ports'
 import { submitRequest, type RequestKind } from '../lib/requests'
+import { migrateLegacyState } from '../lib/state-migrate'
+import type { RineIdentity } from '../../types/index'
 import type { Core, Live } from './core'
 import type { Cancel, Host, StartInfo } from './host'
 import type { Memory } from './memory'
 import { buildLive } from './live'
+import { loadPrefs } from './prefs-load'
 import { tick } from './tick'
 
 const TICK_MS = 5000
@@ -16,7 +20,7 @@ export type Session = {
   core: Core
   /** Records the session's facts and boots once; a later call only retries what is missing. */
   start: (info: StartInfo) => void
-  /** Boots again when the mode is not `ready` or the identity is unknown (D:R-j), at most every 30 s. */
+  /** Boots again when the mode is not `ready` or the identity is unknown (D:R-j), at most every 30 s; not for several agents, which a retry cannot settle. */
   ensure: () => void
   /** `session.end`: stops the stream and releases the lease with one write. */
   stop: () => Promise<void>
@@ -24,6 +28,12 @@ export type Session = {
   reconnect: () => void
   markRead: (ids: readonly string[]) => Promise<void>
   ask: (kind: RequestKind, ids: readonly string[]) => Promise<void>
+}
+
+/** The identity is fixed per session: a later detection that resolves another dir or agent does not replace it. */
+function isMoved(pinned: RineIdentity, next: RineIdentity): boolean {
+  if (pinned.configDir === '') return false
+  return next.configDir !== pinned.configDir || (pinned.agentId !== null && next.agentId !== pinned.agentId)
 }
 
 export function createSession(host: Host, mem: Memory): Session {
@@ -36,7 +46,11 @@ export function createSession(host: Host, mem: Memory): Session {
   let isEnded = false
   let isStepping = false
   let lastTryAt = 0
-  const core: Core = { host, ports, mem, live: () => live }
+  let settlePrefs = (): void => undefined
+  const prefsLoaded = new Promise<void>((resolve) => {
+    settlePrefs = resolve
+  })
+  const core: Core = { host, ports, mem, live: () => live, prefsReady: () => (info === null ? Promise.resolve() : prefsLoaded) }
 
   const detached = (job: () => Promise<void>): (() => void) => () => {
     void job().catch(() => log('rine: background step failed'))
@@ -72,7 +86,9 @@ export function createSession(host: Host, mem: Memory): Session {
   }
 
   const begin = async (agentId: string, cwd: string): Promise<void> => {
-    const l = await buildLive(core, mem.get().identity, agentId, cwd)
+    const { identity } = mem.get()
+    if (identity.isStateWritable) await migrateLegacyState(ports, identity.configDir, agentId, log)
+    const l = await buildLive(core, identity, agentId, cwd)
     live = l
     timers.push(host.every(RENEW_EVERY_MS, detached(() => leaseStep(l))))
     const isFree = !mem.get().identity.isStateWritable || (await l.lease.acquire())
@@ -86,19 +102,28 @@ export function createSession(host: Host, mem: Memory): Session {
     try {
       mem.set({ isDetecting: info.isInteractive })
       const { cwd, isInteractive } = info
-      const env = { rineConfigDir: await host.env('rineConfigDir'), home: await host.env('home'), cwd, isInteractive }
-      const detected = await detectMode(ports, env)
-      mem.set({ ...detected, isDetecting: false })
+      const projectDir = nonEmpty(await host.env('projectDir')) ?? cwd
+      const detected = await detectMode(ports, { projectDir, isInteractive })
+      const pinned = mem.get().identity
+      if (isMoved(pinned, detected.identity)) {
+        log(`rine: the identity resolved now differs from the one this session started with; keeping ${pinned.configDir}`)
+        return
+      }
+      mem.set({ ...detected, isDetecting: false, isDetected: true })
+      if (detected.identity.configDir !== '') mem.set({ prefs: await loadPrefs(core, detected.identity.configDir) })
+      settlePrefs()
       const agentId = detected.identity.agentId
       if (detected.mode === 'ready' && agentId !== null) await begin(agentId, cwd)
     } finally {
       isBooting = false
+      settlePrefs()
       if (mem.get().isDetecting) mem.set({ isDetecting: false })
     }
   }
 
   const ensure = (): void => {
     if (info === null || live !== null || mem.get().mode === 'headless') return
+    if (mem.get().identity.issue === IdentityIssue.SeveralAgents) return
     detached(async () => {
       if ((await ports.clock.now()) - lastTryAt >= REDETECT_MS) await boot()
     })()
@@ -110,7 +135,7 @@ export function createSession(host: Host, mem: Memory): Session {
     if (l === null) return
     if (m.isOwner) return l.changed()
     if (!m.identity.isStateWritable) return
-    for (const id of ids) await submitRequest(ports, l.rineDir, kind, id, m.appliedRequests)
+    for (const id of ids) await submitRequest(ports, l.rineDir, l.agentId, kind, id, m.appliedRequests)
   }
 
   return {
@@ -133,6 +158,7 @@ export function createSession(host: Host, mem: Memory): Session {
     ensure,
     stop: async () => {
       isEnded = true
+      settlePrefs()
       for (const cancel of timers.splice(0)) cancel()
       const l = live
       if (l === null) return

@@ -11,32 +11,37 @@ import { tick } from './tick'
 import { createChild, type FakeChild } from './stream-kit'
 
 function createRig(isEnvFailing = false) {
+  let configDir = '/cfg'
   const children: FakeChild[] = []
   const logs: string[] = []
+  const spawnEnvs: unknown[] = []
   const drawn: RineOrgStatus[] = []
   const org = createOrg()
   const host = {
     backend: { now: async () => 0, sleep: async () => undefined, exists: async () => false, log: (text: string) => logs.push(text) },
     env: async (name: string) => {
       if (isEnvFailing) throw new Error('env boom')
-      return name === 'rineConfigDir' ? '/cfg' : undefined
+      // A host that resolves a different dir now (a `cd` after boot): the feed must not follow it.
+      return name === 'rineConfigDir' ? '/elsewhere' : undefined
     },
-    cwd: async () => '/work',
-    spawn: () => {
+    spawn: (_argv: unknown, env: unknown) => {
+      spawnEnvs.push(env)
       const child = createChild()
       children.push(child)
       return child
     },
     after: () => () => undefined
   } as unknown as Host
-  const made: OrgHost = { host, ack: { load: async () => undefined, save: async () => undefined }, draw: async (s) => drawn.push(s) }
+  const made: OrgHost = { host, configDir: () => configDir, ack: { load: async () => undefined, save: async () => undefined }, draw: async (s) => drawn.push(s) }
   let binds = 0
   return {
     org,
     children,
     logs,
+    spawnEnvs,
     drawn,
     binds: () => binds,
+    setConfigDir: (dir: string) => (configDir = dir),
     bind: () => org.bind(() => (binds += 1, made)),
     settle: async () => {
       for (let i = 0; i < 4; i += 1) await tick()
@@ -170,4 +175,30 @@ test('test_ack_beforeBind_isNotReady', async () => {
   const rig = createRig()
   await expect(rig.org.env.ack.load('k')).rejects.toThrow('not ready')
   await expect(rig.org.env.ack.save('k', 1)).rejects.toThrow('not ready')
+})
+
+test('test_start_afterTheWorkingDirChanges_keepsTheSessionConfigDir', async () => {
+  const rig = createRig()
+  rig.bind()
+  rig.org.env.feed.start()
+  await rig.settle()
+  rig.org.env.feed.stop()
+  rig.org.env.feed.start()
+  await rig.settle()
+  expect(rig.spawnEnvs).toHaveLength(2)
+  expect(rig.spawnEnvs).toEqual([{ RINE_CONFIG_DIR: '/cfg' }, { RINE_CONFIG_DIR: '/cfg' }])
+})
+
+test('test_start_beforeDetectionFinishes_showsNotReadyAndStartsNothing', async () => {
+  const rig = createRig()
+  rig.setConfigDir('')
+  rig.bind()
+  rig.org.env.feed.start()
+  await rig.settle()
+  expect(rig.children).toHaveLength(0)
+  expect(rig.org.env.sentence()).toContain('not ready')
+  rig.setConfigDir('/cfg')
+  rig.org.env.feed.start()
+  await rig.settle()
+  expect(rig.children).toHaveLength(1)
 })

@@ -106,11 +106,13 @@ run_leg "auth-less · e15-slash" "$PROBES/e15-slash.sh" --authless
 run_leg "auth-less · mod-test" "$PROBES/mod-test.sh"
 run_leg "auth-less · mod-headless" "$PROBES/mod-headless.sh"
 run_leg "auth-less · old-cc-load" "$PROBES/old-cc-load.sh"
+run_leg "auth-less · identity" "$PROBES/identity.sh" --authless
 
 if [ "${CC_RIG_AUTHLESS_ONLY:-0}" = "1" ]; then
     printf -- '--- model-driven set\nSKIPPED: --authless-only requested\n\n'
 elif have_cc_credential; then
     run_leg "model · e15-slash" "$PROBES/e15-slash.sh" --model
+    run_leg "model · identity" "$PROBES/identity.sh" --model
 else
     printf -- '--- model-driven set\n'
     if [ "${CC_RIG_REQUIRE_MODEL:-0}" = "1" ]; then

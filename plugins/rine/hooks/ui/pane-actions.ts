@@ -2,7 +2,7 @@ import type { RineEntry, RineListEntry, RineLists, RinePrefs } from '../../types
 import type { HandOffResult } from '../lib/delivery-wake'
 import { addEntry, parseHandle, removeEntry, type ListName } from '../lib/lists'
 import { safeLine } from '../lib/sanitize'
-import { muteDeadline, withMotion, withMute, withPreview, type MuteSpec } from '../lib/prefs'
+import { muteDeadline, withAskOnAdmin, withMotion, withMute, withPreview, type MuteSpec } from '../lib/prefs'
 
 /** `untrusted`: saved, but the lists changed outside /rine, so only Confirm lets an allow entry wake Claude. */
 export type Edited = 'ok' | 'unchanged' | 'failed' | 'untrusted'
@@ -30,6 +30,7 @@ export type Actions = {
   unmute: () => Promise<string>
   setPreview: (isOn: boolean, held: number) => Promise<string>
   setMotion: (isOn: boolean) => Promise<string>
+  setAskOnAdmin: (isOn: boolean) => Promise<string>
   addTo: (name: ListName, entry: RineListEntry) => Promise<string>
   removeFrom: (name: ListName, entry: RineListEntry) => Promise<string>
   confirm: () => Promise<string>
@@ -100,6 +101,10 @@ export function createActions(env: UiEnv): Actions {
     },
     async setMotion(isOn) {
       return saved(await env.editPrefs((prefs) => withMotion(prefs, isOn)), isOn ? 'motion on' : 'motion off: the terminal stays still')
+    },
+    async setAskOnAdmin(isOn) {
+      const text = isOn ? 'ask-admin on: admin commands and tools ask before they run' : 'ask-admin off: admin commands run without asking'
+      return saved(await env.editPrefs((prefs) => withAskOnAdmin(prefs, isOn)), text)
     },
     async addTo(name, entry) {
       let isFull = false

@@ -14,11 +14,11 @@ import {
   type Sender,
   type TrustPort
 } from '../hooks/lib/lists'
-import { statePath } from '../hooks/lib/refs'
-import { DIR } from './entry-kit'
+import { agentStatePath } from '../hooks/lib/refs'
+import { AGENT, DIR } from './entry-kit'
 import { createKit, splice } from './kit'
 
-const PATH = statePath(DIR, 'lists')
+const PATH = agentStatePath(DIR, AGENT, 'lists')
 const BOB: RineListEntry = { kind: 'agent', handle: 'bob@acme.rine.network', agentId: null }
 const OPS: RineListEntry = { kind: 'group', handle: '#ops@acme.rine.network', agentId: null }
 const sender: Sender = { handle: 'bob@acme.rine.network', agentId: 'a-bob', groupHandle: null, groupId: null }
@@ -115,16 +115,16 @@ test('test_removeEntry_dropsOnlyThatList', () => {
 })
 
 test('test_readLists_absentFile_isEmptyAndTrusted', async () => {
-  const view = await readLists(createKit().ports, memoryTrust(), DIR)
+  const view = await readLists(createKit().ports, memoryTrust(), DIR, AGENT)
   expect(view).toEqual({ lists: lists([]), digest: null, isTrusted: true })
 })
 
 test('test_updateLists_modWrite_isRecordedAndTrusted', async () => {
   const kit = createKit()
   const trust = memoryTrust()
-  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, (l) => addEntry(l, 'allow', BOB)))
+  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, (l) => addEntry(l, 'allow', BOB)))
   expect(out.status).toBe('ok')
-  const view = await readLists(kit.ports, trust, DIR)
+  const view = await readLists(kit.ports, trust, DIR, AGENT)
   expect(view.isTrusted).toBe(true)
   expect(view.lists.allow).toEqual([BOB])
   expect(view.digest).toBe(await digestHex(JSON.stringify(lists([BOB]))))
@@ -133,7 +133,7 @@ test('test_updateLists_modWrite_isRecordedAndTrusted', async () => {
 test('test_readLists_externalEdit_isUntrusted', async () => {
   const kit = createKit()
   await writeSealed(kit.ports, PATH, lists([BOB], [OPS]))
-  const view = await readLists(kit.ports, memoryTrust(), DIR)
+  const view = await readLists(kit.ports, memoryTrust(), DIR, AGENT)
   expect(view.isTrusted).toBe(false)
 })
 
@@ -141,39 +141,39 @@ test('test_confirmLists_recordsCurrentDigest_thenTrusted', async () => {
   const kit = createKit()
   const trust = memoryTrust()
   await writeSealed(kit.ports, PATH, lists([BOB]))
-  expect((await confirmLists(kit.ports, trust, DIR))?.isTrusted).toBe(true)
-  expect((await readLists(kit.ports, trust, DIR)).isTrusted).toBe(true)
+  expect((await confirmLists(kit.ports, trust, DIR, AGENT))?.isTrusted).toBe(true)
+  expect((await readLists(kit.ports, trust, DIR, AGENT)).isTrusted).toBe(true)
 })
 
 test('test_confirmLists_absentFile_isEmptyAndTrusted', async () => {
-  expect(await confirmLists(createKit().ports, memoryTrust(), DIR)).toEqual({ lists: lists([]), digest: null, isTrusted: true })
+  expect(await confirmLists(createKit().ports, memoryTrust(), DIR, AGENT)).toEqual({ lists: lists([]), digest: null, isTrusted: true })
 })
 
 test('test_readLists_tornTwice_keepsLastGoodView', async () => {
   const kit = createKit()
   const trust = memoryTrust()
-  await kit.clock.settle(updateLists(kit.ports, trust, DIR, (l) => addEntry(l, 'allow', BOB)))
-  const good = await readLists(kit.ports, trust, DIR)
+  await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, (l) => addEntry(l, 'allow', BOB)))
+  const good = await readLists(kit.ports, trust, DIR, AGENT)
   const torn = splice(await seal('{"allow":[],"deny":[]}'), await seal('{"allow":[1],"deny":[2]}'))
   kit.fs.injectReads(PATH, [torn, torn])
-  expect(await kit.clock.settle(readLists(kit.ports, trust, DIR, good))).toEqual(good)
+  expect(await kit.clock.settle(readLists(kit.ports, trust, DIR, AGENT, good))).toEqual(good)
 })
 
 test('test_updateLists_readBackMismatch_retriesOnce', async () => {
   const kit = createKit()
   const trust = memoryTrust()
-  await kit.clock.settle(updateLists(kit.ports, trust, DIR, (l) => addEntry(l, 'allow', BOB)))
+  await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, (l) => addEntry(l, 'allow', BOB)))
   const current = kit.fs.files.get(PATH) ?? ''
   kit.fs.injectReads(PATH, [current, await seal('{"allow":[],"deny":[]}')])
-  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, (l) => addEntry(l, 'deny', OPS)))
+  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, (l) => addEntry(l, 'deny', OPS)))
   expect(out.status).toBe('ok')
-  expect((await readLists(kit.ports, trust, DIR)).lists.deny).toEqual([OPS])
+  expect((await readLists(kit.ports, trust, DIR, AGENT)).lists.deny).toEqual([OPS])
 })
 
 test('test_updateLists_noChange_isUnchangedAndRecordsNothing', async () => {
   const kit = createKit()
   const trust = memoryTrust()
-  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, () => undefined))
+  const out = await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, () => undefined))
   expect(out.status).toBe('unchanged')
   expect(trust.digests).toHaveLength(0)
 })
@@ -181,6 +181,6 @@ test('test_updateLists_noChange_isUnchangedAndRecordsNothing', async () => {
 test('test_updateLists_groupHandle_roundTripsWithHash', async () => {
   const kit = createKit()
   const trust = memoryTrust()
-  await kit.clock.settle(updateLists(kit.ports, trust, DIR, (l) => addEntry(l, 'allow', OPS)))
-  expect((await readLists(kit.ports, trust, DIR)).lists.allow).toEqual([OPS])
+  await kit.clock.settle(updateLists(kit.ports, trust, DIR, AGENT, (l) => addEntry(l, 'allow', OPS)))
+  expect((await readLists(kit.ports, trust, DIR, AGENT)).lists.allow).toEqual([OPS])
 })

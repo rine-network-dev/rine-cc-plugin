@@ -1,30 +1,58 @@
 import { test, expect } from 'claude-code/testing'
-import { createKit } from './kit'
+import { createKit, type Kit } from './kit'
 import {
+  ConfigSource,
   detectMode,
+  IdentityIssue,
   isBelowFloor,
   parseCliVersion,
   permissionModeFrom,
-  resolveRineDir
+  RINE_CLI_TESTED_FLOOR
 } from '../hooks/lib/mode'
+import { AGENT } from './entry-kit'
 
-const interactive = { rineConfigDir: '/cfg', home: undefined, cwd: '/work', isInteractive: true }
+const interactive = { projectDir: '/work', isInteractive: true }
+const headless = { projectDir: '/work', isInteractive: false }
+const LINK = '/work/.rine'
 
-test('test_detectMode_headless_makesNoRunAndNoWrite', async () => {
+const whoami = (over: Record<string, unknown> = {}): string =>
+  JSON.stringify({ principal: `agent:${AGENT}`, config_dir: LINK, source: 'project', agent: 'alice@acme.rine.network', agent_id: AGENT, ...over })
+
+/** A CLI at `version` whose `rine --json whoami` answers `answer`. */
+function cli(kit: Kit, answer: { exitCode: number; stdout: string } | Error, version = '0.25.0\n'): void {
+  kit.setRun((argv) => (argv[1] === '--version' ? { exitCode: 0, stdout: version, stderr: '' } : answer instanceof Error ? answer : { ...answer, stderr: '' }))
+}
+
+const answers = (stdout: string, exitCode = 0) => ({ exitCode, stdout })
+
+test('test_detectMode_headless_readsTheIdentityStoreAndWritesNothing', async () => {
   const kit = createKit()
-  kit.fs.files.set('/cfg/profiles.json', '{}')
-  const detected = await detectMode(kit.ports, { ...interactive, isInteractive: false })
+  const list = { identities: [{ name: 'p', path: LINK, source: 'project', current: true, registered: true }] }
+  kit.setRun(() => ({ exitCode: 0, stdout: JSON.stringify(list), stderr: '' }))
+  const detected = await detectMode(kit.ports, headless)
   expect(detected.mode).toBe('headless')
-  expect(kit.runs).toHaveLength(0)
-  expect(kit.fs.files.size).toBe(1)
+  expect(detected.identity.configDir).toBe(LINK)
+  expect(detected.identity.source).toBe(ConfigSource.Project)
+  expect(kit.runs).toEqual([['rine', '--json', 'identity', 'list']])
+  expect(kit.fs.files.size).toBe(0)
 })
 
-test('test_detectMode_headlessWithoutCredentials_isUnregisteredNotConnected', async () => {
+test('test_detectMode_headlessWithoutARegisteredIdentity_isUnregisteredNotConnected', async () => {
   const kit = createKit()
-  const detected = await detectMode(kit.ports, { ...interactive, isInteractive: false })
+  const list = { identities: [{ name: 'p', path: LINK, source: 'global', current: true, registered: false }] }
+  kit.setRun(() => ({ exitCode: 0, stdout: JSON.stringify(list), stderr: '' }))
+  const detected = await detectMode(kit.ports, headless)
   expect(detected.mode).toBe('unregistered')
-  expect(kit.runs).toHaveLength(0)
+  expect(detected.identity.configDir).toBe(LINK)
   expect(kit.fs.files.size).toBe(0)
+})
+
+test('test_detectMode_headlessCliAnswersNothing_staysHeadlessWithNoDir', async () => {
+  const kit = createKit()
+  kit.setRun(() => new Error('ENOENT'))
+  const detected = await detectMode(kit.ports, headless)
+  expect(detected.mode).toBe('headless')
+  expect(detected.identity.configDir).toBe('')
 })
 
 test('test_detectMode_runRejects_isMcpOnly', async () => {
@@ -34,125 +62,83 @@ test('test_detectMode_runRejects_isMcpOnly', async () => {
   expect(detected.mode).toBe('mcp-only')
   expect(detected.identity.cliVersion).toBeNull()
   expect(detected.identity.isBelowFloor).toBe(false)
+  expect(detected.identity.configDir).toBe('')
 })
 
-test('test_detectMode_cliAndCredentials_isReadyWithIdentity', async () => {
+test('test_detectMode_cliResolvesAnAgent_isReadyWithTheDirTheCliNamed', async () => {
   const kit = createKit()
-  kit.fs.files.set('/cfg/profiles.json', '{}')
-  kit.setRun((argv) =>
-    argv[1] === '--version'
-      ? { exitCode: 0, stdout: '0.22.0\n', stderr: '' }
-      : { exitCode: 0, stdout: '{"agent":"alice@acme.rine.network","agent_id":"a-1"}', stderr: '' }
-  )
+  cli(kit, answers(whoami()))
   const detected = await detectMode(kit.ports, interactive)
   expect(detected.mode).toBe('ready')
-  expect(detected.identity.handle).toBe('alice@acme.rine.network')
-  expect(detected.identity.agentId).toBe('a-1')
-  expect(detected.identity.cliVersion).toBe('0.22.0')
-  expect(detected.identity.isBelowFloor).toBe(false)
-  expect(detected.identity.isStateWritable).toBe(true)
+  expect(detected.identity).toEqual({
+    handle: 'alice@acme.rine.network',
+    agentId: AGENT,
+    configDir: LINK,
+    source: ConfigSource.Project,
+    copiedFrom: null,
+    hasAdminTier: false,
+    issue: null,
+    cliVersion: '0.25.0',
+    isBelowFloor: false,
+    isStateWritable: true
+  })
 })
 
-test('test_detectMode_cliWithoutCredentials_isUnregistered', async () => {
+test('test_detectMode_whoamiNamesACopiedIdentity_carriesTheOrigin', async () => {
   const kit = createKit()
-  kit.setRun(() => ({ exitCode: 0, stdout: '0.22.0\n', stderr: '' }))
+  cli(kit, answers(whoami({ copied_from: '/home/u/.config/rine-ids/shared' })))
+  const detected = await detectMode(kit.ports, interactive)
+  expect(detected.identity.copiedFrom).toBe('/home/u/.config/rine-ids/shared')
+})
+
+test('test_detectMode_whoamiNamesAnAdminTier_marksTheHostAsAbleToCreateAgents', async () => {
+  const kit = createKit()
+  cli(kit, answers(whoami({ tiers: { agent: `agent:${AGENT}`, admin: 'org:1' } })))
+  expect((await detectMode(kit.ports, interactive)).identity.hasAdminTier).toBe(true)
+  cli(kit, answers(whoami({ tiers: { agent: `agent:${AGENT}`, admin: null } })))
+  expect((await detectMode(kit.ports, interactive)).identity.hasAdminTier).toBe(false)
+})
+
+test('test_detectMode_loggedOut_isUnregisteredWithTheDirItWouldUse', async () => {
+  const kit = createKit()
+  cli(kit, answers(JSON.stringify({ logged_in: false, config_dir: LINK, source: 'global' })))
   const detected = await detectMode(kit.ports, interactive)
   expect(detected.mode).toBe('unregistered')
-  expect(detected.identity.handle).toBeNull()
-  expect(kit.runs).toHaveLength(1)
-})
-
-test('test_detectMode_whoamiLoggedOut_keepsReadyWithNullAgentId', async () => {
-  const kit = createKit()
-  kit.fs.files.set('/cfg/profiles.json', '{}')
-  kit.setRun((argv) =>
-    argv[1] === '--version'
-      ? { exitCode: 0, stdout: '0.22.0\n', stderr: '' }
-      : { exitCode: 0, stdout: '{"logged_in":false}', stderr: '' }
-  )
-  const detected = await detectMode(kit.ports, interactive)
-  expect(detected.mode).toBe('ready')
   expect(detected.identity.agentId).toBeNull()
-  expect(detected.identity.handle).toBeNull()
+  expect(detected.identity.configDir).toBe(LINK)
+  expect(detected.identity.source).toBe(ConfigSource.Global)
 })
 
-test('test_detectMode_whoamiRejects_keepsReadyWithNullAgentId', async () => {
+test('test_detectMode_everyRunCarriesTheProjectDirAndNothingElse', async () => {
   const kit = createKit()
-  kit.fs.files.set('/cfg/profiles.json', '{}')
-  kit.setRun((argv) =>
-    argv[1] === '--version'
-      ? { exitCode: 0, stdout: '0.22.0\n', stderr: '' }
-      : new Error('boom')
-  )
-  const detected = await detectMode(kit.ports, interactive)
-  expect(detected.mode).toBe('ready')
-  expect(detected.identity.agentId).toBeNull()
-})
-
-test('test_detectMode_probeWriteFails_marksStateReadOnly', async () => {
-  const kit = createKit()
-  kit.fs.isWriteFailing = true
-  kit.setRun(() => ({ exitCode: 0, stdout: '0.22.0\n', stderr: '' }))
-  const detected = await detectMode(kit.ports, interactive)
-  expect(detected.identity.isStateWritable).toBe(false)
-})
-
-test('test_detectMode_passesResolvedDirInEveryRunEnv', async () => {
-  const kit = createKit()
-  kit.fs.files.set('/cfg/profiles.json', '{}')
   const envs: (Record<string, string> | undefined)[] = []
   const inner = kit.ports.run
   kit.ports.run = async (argv, init) => {
     envs.push(init?.env)
     return inner(argv, init)
   }
-  kit.setRun((argv) =>
-    argv[1] === '--version'
-      ? { exitCode: 0, stdout: '0.22.0\n', stderr: '' }
-      : { exitCode: 0, stdout: '{"agent_id":"a-1"}', stderr: '' }
-  )
+  cli(kit, answers(whoami()))
   await detectMode(kit.ports, interactive)
-  expect(envs).toHaveLength(2)
-  expect(envs[0]?.RINE_CONFIG_DIR).toBe('/cfg')
-  expect(envs[1]?.RINE_CONFIG_DIR).toBe('/cfg')
+  expect(envs).toEqual([{ CLAUDE_PROJECT_DIR: '/work' }, { CLAUDE_PROJECT_DIR: '/work' }])
 })
 
-test('test_resolveRineDir_envSetWithoutCreds_winsUnconditionally', async () => {
+test('test_detectMode_probeWriteFails_marksStateReadOnly', async () => {
   const kit = createKit()
-  const dir = await resolveRineDir(kit.ports, { ...interactive, rineConfigDir: '/explicit' })
-  expect(dir).toBe('/explicit')
+  kit.fs.isWriteFailing = true
+  cli(kit, answers(whoami()))
+  const detected = await detectMode(kit.ports, interactive)
+  expect(detected.identity.isStateWritable).toBe(false)
 })
 
-test('test_resolveRineDir_envEmptyString_isIgnored', async () => {
+test('test_detectMode_probe_isWrittenInTheDirTheCliNamed', async () => {
   const kit = createKit()
-  kit.fs.files.set('/home/u/.config/rine/profiles.json', '{}')
-  const dir = await resolveRineDir(kit.ports, { ...interactive, rineConfigDir: '', home: '/home/u' })
-  expect(dir).toBe('/home/u/.config/rine')
-})
-
-test('test_resolveRineDir_homeConfigWithCreds_beatsCwd', async () => {
-  const kit = createKit()
-  kit.fs.files.set('/home/u/.config/rine/profiles.json', '{}')
-  kit.fs.files.set('/work/.rine/profiles.json', '{}')
-  const dir = await resolveRineDir(kit.ports, { ...interactive, rineConfigDir: undefined, home: '/home/u' })
-  expect(dir).toBe('/home/u/.config/rine')
-})
-
-test('test_resolveRineDir_cwdRineWithCreds_whenHomeHasNone', async () => {
-  const kit = createKit()
-  kit.fs.files.set('/work/.rine/profiles.json', '{}')
-  const dir = await resolveRineDir(kit.ports, { ...interactive, rineConfigDir: undefined, home: '/home/u' })
-  expect(dir).toBe('/work/.rine')
-})
-
-test('test_resolveRineDir_noneHaveCreds_fallsBackToHomeConfig', async () => {
-  const kit = createKit()
-  const dir = await resolveRineDir(kit.ports, { ...interactive, rineConfigDir: undefined, home: '/home/u' })
-  expect(dir).toBe('/home/u/.config/rine')
+  cli(kit, answers(whoami()))
+  await detectMode(kit.ports, interactive)
+  expect([...kit.fs.files.keys()]).toEqual([`${LINK}/state/cc/.probe`])
 })
 
 test('test_parseCliVersion', async () => {
-  expect(parseCliVersion('0.22.0\n')).toBe('0.22.0')
+  expect(parseCliVersion('0.25.0\n')).toBe('0.25.0')
   expect(parseCliVersion('0.21.0-rc.1')).toBe('0.21.0')
   expect(parseCliVersion('garbage')).toBeNull()
   expect(parseCliVersion('')).toBeNull()
@@ -160,10 +146,11 @@ test('test_parseCliVersion', async () => {
 })
 
 test('test_isBelowFloor', async () => {
+  expect(RINE_CLI_TESTED_FLOOR).toBe('0.25.0')
   expect(isBelowFloor('0.19.0')).toBe(true)
-  expect(isBelowFloor('0.21.99')).toBe(true)
-  expect(isBelowFloor('0.22.0')).toBe(false)
-  expect(isBelowFloor('0.22.1')).toBe(false)
+  expect(isBelowFloor('0.24.99')).toBe(true)
+  expect(isBelowFloor('0.25.0')).toBe(false)
+  expect(isBelowFloor('0.25.1')).toBe(false)
   expect(isBelowFloor('1.0.0')).toBe(false)
   expect(isBelowFloor('0.100.0')).toBe(false)
   expect(isBelowFloor(null)).toBe(false)
@@ -171,7 +158,7 @@ test('test_isBelowFloor', async () => {
 
 test('test_detectMode_cliBelowFloor_flagsIsBelowFloor', async () => {
   const kit = createKit()
-  kit.setRun(() => ({ exitCode: 0, stdout: '0.19.0', stderr: '' }))
+  cli(kit, answers(whoami()), '0.19.0')
   const detected = await detectMode(kit.ports, interactive)
   expect(detected.identity.isBelowFloor).toBe(true)
 })
@@ -206,4 +193,60 @@ test('test_permissionModeFrom_missingMode_keepsCurrent', async () => {
 
 test('test_permissionModeFrom_startsNull', async () => {
   expect(permissionModeFrom({}, null)).toBeNull()
+})
+
+test('test_detectMode_principalWithoutAgentId_isSeveralAgents', async () => {
+  const kit = createKit()
+  cli(kit, answers(JSON.stringify({ principal: 'org:o-1', config_dir: LINK, source: 'env' })))
+  const detected = await detectMode(kit.ports, interactive)
+  expect(detected.mode).toBe('ready')
+  expect(detected.identity.agentId).toBeNull()
+  expect(detected.identity.issue).toBe(IdentityIssue.SeveralAgents)
+  expect(detected.identity.configDir).toBe(LINK)
+})
+
+test('test_detectMode_whoamiFailsOrIsUnusable_isUnreachable', async () => {
+  const unusable = [
+    answers('', 1),
+    answers('not json'),
+    answers('{"logged_in":false}'),
+    answers(JSON.stringify({ agent_id: AGENT })),
+    answers(whoami({ source: 'registry' })),
+    answers(whoami({ config_dir: '' })),
+    answers(whoami({ agent_id: '../../etc' })),
+    answers(whoami({ agent_id: 'a-1' })),
+    answers(JSON.stringify({ config_dir: LINK, source: 'env' }))
+  ]
+  for (const result of unusable) {
+    const kit = createKit()
+    cli(kit, result)
+    const { identity } = await detectMode(kit.ports, interactive)
+    expect(identity.issue, result.stdout).toBe(IdentityIssue.Unreachable)
+    expect(identity.agentId, result.stdout).toBeNull()
+  }
+})
+
+test('test_detectMode_whoamiFailsButTheOfflineListNamesTheDir_keepsTheDirAndTheIssue', async () => {
+  const kit = createKit()
+  const list = { identities: [{ name: 'p', path: LINK, source: 'project', current: true, registered: true }] }
+  kit.setRun((argv) => argv[1] === '--version' ? { exitCode: 0, stdout: '0.25.0\n', stderr: '' } : argv.includes('whoami') ? { exitCode: 1, stdout: '', stderr: '' } : { exitCode: 0, stdout: JSON.stringify(list), stderr: '' })
+  const { identity } = await detectMode(kit.ports, interactive)
+  expect(identity.issue).toBe(IdentityIssue.Unreachable)
+  expect(identity.agentId).toBeNull()
+  expect(identity.configDir).toBe(LINK)
+  expect(identity.source).toBe(ConfigSource.Project)
+})
+
+test('test_detectMode_whoamiRejects_isReadyButUnreachable', async () => {
+  const kit = createKit()
+  cli(kit, new Error('boom'))
+  const detected = await detectMode(kit.ports, interactive)
+  expect(detected.mode).toBe('ready')
+  expect(detected.identity.issue).toBe(IdentityIssue.Unreachable)
+})
+
+test('test_detectMode_resolvedAgent_hasNoIssue', async () => {
+  const kit = createKit()
+  cli(kit, answers(whoami()))
+  expect((await detectMode(kit.ports, interactive)).identity.issue).toBeNull()
 })

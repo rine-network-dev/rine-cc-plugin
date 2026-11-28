@@ -22,3 +22,7 @@ export function makeEntry(over: Partial<RineEntry> = {}): RineEntry {
     ...over
   }
 }
+
+/** An agent id as the server issues it; each agent keeps its own state folder. */
+export const AGENT = '1b4e28ba-2fa1-41d2-883f-0016d3cca427'
+export const OTHER_AGENT = '9c858901-8a57-4791-81fe-4c455b099bc9'

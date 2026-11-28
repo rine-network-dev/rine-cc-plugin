@@ -1,5 +1,6 @@
 import type { RineEntry, RineIdentity, RineMode, RinePrefs, RineStream } from '../../types/index'
 import { EMPTY_VIEW, type ListsView } from '../lib/lists'
+import { NO_IDENTITY } from '../lib/mode'
 import { DEFAULT_PREFS } from '../lib/prefs'
 import type { Published } from './host'
 
@@ -19,8 +20,12 @@ export type Mem = {
   mirrorSince: number
   leaseNonce: string | null
   isDetecting: boolean
+  /** Detection has answered once: the mode and identity are the session's, even when the dir is unknown. */
+  isDetected: boolean
   isLegacyPaused: boolean
   wokeAt: number | null
+  /** The catalog behind the ask-before-admin check could not be read; the status line says so while the pref is on. */
+  isAdminCatalogBroken: boolean
   appliedRequests: string[]
 }
 
@@ -33,7 +38,7 @@ export const OFF_STREAM: RineStream = { phase: 'off', attempt: 0, lastFrameAt: n
 export function initialMem(): Mem {
   return {
     mode: 'headless',
-    identity: { handle: null, agentId: null, configDir: '', cliVersion: null, isBelowFloor: false, isStateWritable: true },
+    identity: NO_IDENTITY,
     stream: OFF_STREAM,
     entries: [],
     prefs: DEFAULT_PREFS,
@@ -46,8 +51,10 @@ export function initialMem(): Mem {
     mirrorSince: 0,
     leaseNonce: null,
     isDetecting: false,
+    isDetected: false,
     isLegacyPaused: false,
     wokeAt: null,
+    isAdminCatalogBroken: false,
     appliedRequests: []
   }
 }

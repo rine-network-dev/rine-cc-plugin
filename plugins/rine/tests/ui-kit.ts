@@ -28,9 +28,9 @@ export function entry(over: Partial<RineEntry> = {}): RineEntry {
 }
 
 const BASE = {
-  identity: { handle: 'alice@acme.rine.network', agentId: 'agent-own', configDir: '/rine', cliVersion: '1.0.0', isBelowFloor: false, isStateWritable: true },
+  identity: { handle: 'alice@acme.rine.network', agentId: 'agent-own', configDir: '/rine', cliVersion: '1.0.0', isBelowFloor: false, isStateWritable: true, issue: null },
   stream: { phase: 'live', attempt: 0, lastFrameAt: NOW, nextRetryAt: null, ownerCwd: null, unreadable: 0 },
-  prefs: { mutedUntil: null, isMuteExplicit: false, isPreview: false, isMotion: false },
+  prefs: { mutedUntil: null, isMuteExplicit: false, isPreview: false, isMotion: false, askOnAdmin: false },
   entries: [],
   lists: { allow: [], deny: [] },
   isListsTrusted: true,

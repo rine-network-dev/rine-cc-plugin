@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { seal } from '../hooks/lib/envelope'
-import { pathOf } from './wiring-files'
+import { dirPathOf, pathOf } from './wiring-files'
 import { BOB, PANE_PROPS, goLive, newWorld, rine, start, type World } from './wiring-kit'
 
 
@@ -15,13 +15,13 @@ test('test_origin_mutatingCommandsFromAPluginOrigin_areRefusedAndWriteNothing', 
   await start($, world)
   await goLive(world)
   const listsBefore = world.files.get(pathOf('lists'))
-  const prefsBefore = world.files.get(pathOf('prefs'))
+  const prefsBefore = world.files.get(dirPathOf('prefs'))
   for (const args of ['mute', 'unmute', 'preview on', `allow add ${BOB}`, `deny add ${BOB}`, 'takeover']) {
     const answer = (await rine($, world, args, { kind: 'plugin' })) as { text: string }
     expect(answer).toEqual({ text: `/rine ${args.split(' ')[0]} is for the user to run at the keyboard.` })
   }
   expect(world.files.get(pathOf('lists'))).toBe(listsBefore)
-  expect(world.files.get(pathOf('prefs'))).toBe(prefsBefore)
+  expect(world.files.get(dirPathOf('prefs'))).toBe(prefsBefore)
 })
 
 test('test_origin_bridgeOrigin_isRefusedToo', async ($, on) => {

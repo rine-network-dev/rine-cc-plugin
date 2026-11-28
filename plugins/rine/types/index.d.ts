@@ -8,13 +8,24 @@ export type RineStream = {
   ownerCwd: string | null
   unreadable: number
 }
+/** Which rung of the CLI's resolution order chose the config dir. */
+export type ConfigSource = 'env' | 'project' | 'global'
 export type RineIdentity = {
   handle: string | null
   agentId: string | null
+  /** The dir as the CLI shows it (a project's `.rine` link, never resolved); empty while it is unknown. */
   configDir: string
+  /** The rung that chose `configDir`, or null while it is unknown. */
+  source: ConfigSource | null
+  /** Where the identity was copied from when the CLI recognises this dir as a copy, else null. */
+  copiedFrom: string | null
+  /** Whether this host can sign as the org (whoami's `tiers.admin` is set), so it can give a project its own agent. */
+  hasAdminTier: boolean
   cliVersion: string | null
   isBelowFloor: boolean
   isStateWritable: boolean
+  /** Why a ready session has no agent, or null when it has one. */
+  issue: 'several-agents' | 'unreachable' | null
 }
 export type RineList = 'allow' | 'deny' | 'none'
 export type RineDisposition = 'notified' | 'woken' | 'held' | 'silent' | 'backlog' | 'handed'
@@ -42,6 +53,8 @@ export type RinePrefs = {
   isPreview: boolean
   /** Cell animation on the terminal: pulse, spinner, shimmer, reveal and decode. `/rine motion off` stores false. */
   isMotion: boolean
+  /** `/rine ask-admin on` stores true: the user is asked before an org-level `rine` command or tool runs. Off by default. */
+  askOnAdmin: boolean
 }
 export type RineListEntry = { kind: 'agent' | 'group'; handle: string; agentId: string | null }
 export type RineLists = { allow: RineListEntry[]; deny: RineListEntry[] }

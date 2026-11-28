@@ -1,6 +1,5 @@
 import type { Register } from 'claude-code'
 import type { RineOrgStatus } from '../types/index'
-import { resolveRineDir } from './lib/mode'
 import { createOrgFeed, type OrgFeed, type OrgFeedFrame, type OrgFeedStatus } from './lib/org-feed'
 import { orgFeedEnv } from './lib/org-feed-config'
 import type { OrgAckStore } from './lib/org-ack'
@@ -15,6 +14,8 @@ import { ORG_STATUS_IDLE, type OrgTabEnv } from './ui/org-tab'
 /** What the org wiring reaches of the engine: functions the module's own file builds over `$`, never `$` itself. */
 export type OrgHost = {
   host: Host
+  /** The config dir the session resolved at boot; empty until detection has finished. */
+  configDir: () => string
   ack: OrgAckStore
   /** Writes the status to `$.state` and bumps the redraw counter. */
   draw: (status: RineOrgStatus) => Promise<unknown>
@@ -98,12 +99,8 @@ export function createOrg(): Org {
   async function begin(b: Bound): Promise<void> {
     if (feed === null) {
       const { host } = b
-      const dir = await resolveRineDir(b.ports, {
-        rineConfigDir: await host.env('rineConfigDir'),
-        home: await host.env('home'),
-        cwd: await host.cwd(),
-        isInteractive: true
-      })
+      const dir = b.configDir()
+      if (dir === '') return onStatus({ phase: 'stopped', reason: null, sentence: NOT_READY })
       const env = orgFeedEnv(dir, await host.env('ownerDir'))
       feed ??= createOrgFeed(b.ports, { spawn: host.spawn, after: host.after, log: host.backend.log }, { onFrame, onOrg, onStatus }, env)
     }

@@ -1,0 +1,26 @@
+"""Mutants of the ask-admin check, the prefs and the state migration: one defect per row, as (path under plugins/rine, anchor, replacement); see mutate.py."""
+
+SESSION = {
+    "MP1": [("hooks/runtime/session.ts", "      if (detected.identity.configDir !== '') mem.set({ prefs: await loadPrefs(core, detected.identity.configDir) })\n", "")],
+    "MP2": [("hooks/runtime/admin-gate.ts", "    await prefsReady()\n", "")],
+    "MP3": [("hooks/runtime/prefs-load.ts", "return isRecorded || read.askOnAdmin ? { ...read, askOnAdmin: true } : read", "return read")],
+    "MP4": [("hooks/runtime/prefs-load.ts", "  if (read.askOnAdmin && !isRecorded) await latch.set(true)\n", "")],
+    "MP5": [("hooks/runtime/ui-env.ts", "await latch.set(done.value.askOnAdmin)", "void 0")],
+    "MP6": [("hooks/runtime/ui-env.ts", "edit(isLatched ? { ...stored, askOnAdmin: true } : stored)", "edit(stored)")],
+    "MS1": [("hooks/lib/state-migrate.ts", "['ledger', 'lists', 'requests'] as const", "['lease', 'ledger', 'lists', 'requests'] as const")],
+    "MS2": [("hooks/lib/state-migrate.ts", "      if (await ports.fs.exists(target)) continue\n", "")],
+    "MS3": [("hooks/lib/ports.ts", "      if (moved.exitCode !== 0) throw new Error('rine: rename failed')\n", "")],
+    "MM1": [("hooks/lib/mode.ts", "return found === null ? identity : { ...identity, configDir: found.configDir, source: found.source }", "return identity")],
+    "MP7": [("hooks/runtime/prefs-load.ts", "if (read.askOnAdmin && !isRecorded) await", "if (read.askOnAdmin) await")],
+    "MA8": [("hooks/lib/admin-ask.ts", "const isMentioned = lines.some((words) => words.some((word) => word.split('=').some(isRineWord)))", "const isMentioned = false")],
+    "MA9": [("hooks/lib/shell-words.ts", "  return unquoted(line)\n    .split(", "  return line\n    .split(")],
+    "MA10": [("hooks/lib/admin-ask.ts", "if (at < 0 || isVariable(after[0]) || words.includes('xargs')) return ASK_UNREADABLE", "if (at < 0) return ASK_UNREADABLE")],
+    "MA11": [("hooks/lib/shell-words.ts", "|^(?:.*\\/)?(?:rine-)?cli\\/dist\\/main\\.js$/", "/")],
+    "MA1": [("hooks/runtime/admin-gate.ts", "if (!mem.get().prefs.askOnAdmin) {", "if (false) {")],
+    "MA2": [("hooks/lib/admin-ask.ts", "    if (catalog === null) return ASK_CATALOG_FAILED\n    const after", "    if (catalog === null) continue\n    const after")],
+    "MA3": [("hooks/lib/admin-ask.ts", "one.words.length > best.words.length", "one.words.length < best.words.length")],
+    "MA4": [("hooks/lib/admin-ask.ts", "return catalog.gatedTools.has(tool) ? askReason(tool) : null", "return null")],
+    "MA5": [("hooks/commands/rine.ts", "'motion', 'ask-admin', 'edit'", "'motion', 'edit'")],
+    "MA6": [("hooks/lib/admin-ask.ts", "const isGated = value.tier !== AGENT_TIER", "const isGated = value.tier === 'admin'")],
+    "MA7": [("hooks/lib/admin-ask.ts", "for (const words of lines) {", "for (const words of lines.slice(0, 1)) {")],
+}

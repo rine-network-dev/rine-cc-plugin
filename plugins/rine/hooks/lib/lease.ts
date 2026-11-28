@@ -1,7 +1,7 @@
 import { open, readSealed, writeSealed } from './envelope'
 import { isRecord } from './narrow'
 import type { Ports } from './ports'
-import { statePath } from './refs'
+import { agentStatePath } from './refs'
 import { recent } from './wake-limits'
 
 export const LEASE_TTL_MS = 30000
@@ -70,7 +70,7 @@ async function parseLease(text: string): Promise<LeaseRecord | null> {
 }
 
 export function createLease(ports: Pick<Ports, 'fs' | 'clock' | 'random'>, config: LeaseConfig): Lease {
-  const path = statePath(config.rineDir, 'lease')
+  const path = agentStatePath(config.rineDir, config.agentId, 'lease')
   let isOwned = false
   let wakes: number[] = []
   let unknownSince: number | null = null

@@ -47,7 +47,7 @@ for (const surface of SURFACES) {
   test(`test_band_previewName_atNarrowColumns_keepsItsAt_on_${surface}`, async ($, on) => {
     seedUi(on, {
       entries: [entry({ id: 'p1', from: 'procurement-team-europe@mx-ts-sdk-874177.rine.network' })],
-      prefs: { mutedUntil: null, isMuteExplicit: false, isPreview: true, isMotion: false }
+      prefs: { mutedUntil: null, isMuteExplicit: false, isPreview: true, isMotion: false, askOnAdmin: false }
     })
     const ui = await mount($, { ...BAND, bodyColumns: 30 })
     const previews = await ui.findAll({ type: 'Text' })
@@ -65,7 +65,7 @@ for (const surface of SURFACES) {
   for (const [name, over, props] of [
     ['nothingUnread', { entries: [entry({ state: 'read' })] }, BAND],
     ['onlyFiltered', { entries: [entry({ list: 'deny' })] }, BAND],
-    ['muted', { entries: TWO, prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false } }, BAND],
+    ['muted', { entries: TWO, prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false, askOnAdmin: false } }, BAND],
     ['legacyPaused', { entries: TWO, isLegacyPaused: true }, BAND],
     ['survey', { entries: TWO }, { ...BAND, hasSurvey: true }]
   ] as const) {
@@ -191,7 +191,7 @@ test('test_promptHint_foldedEntryAlreadyRead_isNotCounted', async ($, on) => {
 })
 
 test('test_promptHint_muted_leavesTheHintUntouched', async ($, on) => {
-  const seeded = seedUi(on, { entries: TWO, foldedIds: ['a', 'b'], prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false } })
+  const seeded = seedUi(on, { entries: TWO, foldedIds: ['a', 'b'], prefs: { mutedUntil: 'forever', isMuteExplicit: true, isPreview: false, isMotion: false, askOnAdmin: false } })
   const ui = await $.ui.mount({ plugin: 'rine', surface: 'terminal', component: 'PromptHint', props: HINT as never })
   expect(tailOf(seeded)).toBeUndefined()
   await ui.unmount()

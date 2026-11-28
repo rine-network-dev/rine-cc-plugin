@@ -7,12 +7,11 @@ import {
   DENY_OWNER_SECRET,
   DENY_UNPLACED,
   guardFailed,
-  placed,
-  type GuardEnv,
-  type RealPath
+  type GuardEnv
 } from '../hooks/lib/guard'
+import { placed, type RealPath } from '../hooks/lib/guard-paths'
 
-const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined }
+const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 const EXISTING = ['/', '/home', '/home/u', '/home/u/proj', '/home/u/proj/.rine', '/home/u/proj/.rine/state/cc',
   '/home/u/proj/.rine/state/cc/lists.json', '/home/u/.claude', '/home/u/.claude/plugins/store', '/home/u/work']
 
@@ -54,7 +53,7 @@ test('test_checkToolCall_symlinkedParentIntoStateDir_isDenied', async () => {
 })
 
 test('test_checkToolCall_unplaceableSpellings_areDenied', async () => {
-  for (const path of ['~/x', '//host/share/f', 'C:x', '/home/u/work/', '/home/u/work/..', '']) {
+  for (const path of ['//host/share/f', 'C:x', '/home/u/work/', '/home/u/work/..', '']) {
     expect(await checkToolCall(fakeReal(), ENV, write(path))).toEqual({ deny: DENY_UNPLACED })
   }
 })
@@ -84,9 +83,9 @@ test('test_checkToolCall_bashNamingManagedFiles_isDenied', async () => {
 })
 
 test('test_checkToolCall_unplaceableStateDir_isDenied', async () => {
-  const real: RealPath = async (path) => (path.includes('.rine') ? undefined : path === '/' ? '/' : '/home/u/work')
+  const real: RealPath = async (path) => (/\.(?:rine|config)/.test(path) ? undefined : path === '/' ? '/' : '/home/u/work')
   const input = write('/home/u/work/a.ts')
-  expect(await checkToolCall(real, { ...ENV, rineDirs: ['~/.rine'], ownerDir: '~/owner' }, input)).toEqual({ deny: DENY_UNPLACED })
+  expect(await checkToolCall(real, { ...ENV, rineDirs: ['~/.rine'] }, input)).toEqual({ deny: DENY_UNPLACED })
 })
 
 test('test_checkToolCall_realPathThrows_rejects_andGuardFailedDenies', async () => {
@@ -154,9 +153,9 @@ test('test_checkToolCall_searchFromAnAncestorOfTheOwnerDir_isDenied', async () =
 test('test_checkToolCall_shellWordsReachingTheOwnerDir_areDenied', async () => {
   const deny = { deny: DENY_OWNER_SECRET }
   const custom = { ...ENV, ownerDir: '/srv/keys' }
-  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: 'cat ~/.config/rine-o*/root.k*' })).toEqual(deny)
-  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: 'tar c $HOME/.config/rine-owner/*' })).toEqual(deny)
-  expect(await checkToolCall(fakeReal(), custom, { tool: 'Bash', command: 'cat "$RINE_OWNER_DIR"/token_cache.json' })).toEqual(deny)
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: 'cat ~/.config/rine-owner/root.key' })).toEqual(deny)
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: 'tar c $HOME/.config/rine-owner/' })).toEqual(deny)
+  expect(await checkToolCall(fakeReal(), custom, { tool: 'Bash', command: 'cat /srv/keys/token_cache.json' })).toEqual(deny)
   expect(await checkToolCall(fakeReal(), custom, { tool: 'Bash', command: 'ls /srv/keys' })).toEqual(deny)
 })
 

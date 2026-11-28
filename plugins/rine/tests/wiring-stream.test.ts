@@ -17,7 +17,7 @@ test('test_stream_message_toastsAndShowsInStatusAndBandOnBothSurfaces', async ($
   await until(world, () => world.toasts.length > 0, 'the arrival toast')
   expect(world.toasts).toEqual(['bob@acme.rine.network → you · dm'])
   await world.clock.advance(5000)
-  expect(world.statuses[world.statuses.length - 1]).toBe('rine ● alice@acme · 1 unread')
+  expect(world.statuses[world.statuses.length - 1]).toBe('rine ● alice@acme · 1 unread · env')
   const entries = entriesOf(world)
   expect(entries).toHaveLength(1)
   expect(entries?.[0]?.state).toBe('unread')
@@ -74,7 +74,7 @@ test('test_stream_muted_makesNoToastButCountsUnread', async ($, on) => {
   await until(world, () => entriesOf(world)?.length === 1, 'the muted entry')
   await world.clock.advance(5000)
   expect(world.toasts).toEqual([])
-  expect(world.statuses[world.statuses.length - 1]).toBe('rine ⏸ muted · 1 unread')
+  expect(world.statuses[world.statuses.length - 1]).toBe('rine ⏸ muted · 1 unread · env')
 })
 
 test('test_stream_backlogBeforeSettle_toastsOneSummary', async ($, on) => {

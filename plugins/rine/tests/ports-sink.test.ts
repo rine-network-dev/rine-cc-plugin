@@ -136,3 +136,22 @@ test('test_portsFrom_run_isRateLimited', async () => {
   await kit.clock.settle(ports.run(['g']))
   expect(starts[6]).toBeGreaterThanOrEqual(t + 60000)
 })
+
+test('test_portsFrom_fsRename_runsTheMoveAsNodeWithBothPaths', async () => {
+  const { backend } = makeBackend()
+  const argvs: string[][] = []
+  backend.run = async (argv) => {
+    argvs.push([...argv])
+    return { exitCode: 0, stdout: '', stderr: '' }
+  }
+  await portsFrom(backend).fs.rename('/a/old.json', '/b/c/new.json')
+  expect(argvs).toHaveLength(1)
+  expect(argvs[0]!.slice(0, 2)).toEqual(['node', '-e'])
+  expect(argvs[0]!.slice(-2)).toEqual(['/a/old.json', '/b/c/new.json'])
+})
+
+test('test_portsFrom_fsRename_failedMove_throws', async () => {
+  const { backend } = makeBackend()
+  backend.run = async () => ({ exitCode: 1, stdout: '', stderr: 'EACCES' })
+  await expect(portsFrom(backend).fs.rename('/a', '/b')).rejects.toThrow('rine: rename failed')
+})

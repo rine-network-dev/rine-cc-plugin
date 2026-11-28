@@ -1,5 +1,5 @@
 import type { RineIdentity, RineMode, RineStream } from '../../types/index'
-import { RINE_CLI_TESTED_FLOOR } from './mode'
+import { IdentityIssue, RINE_CLI_TESTED_FLOOR } from './mode'
 import { safeLine } from './sanitize'
 import { shownHandle } from './shown-handle'
 
@@ -14,6 +14,8 @@ export type StatusInput = {
   held: number
   now: number
   wokeAt: number | null
+  /** The ask-before-admin check could not read its catalog. */
+  isAdminAskBroken: boolean
 }
 
 type FailurePhase = 'off' | 'connecting' | 'stale' | 'backoff' | 'offline' | 'auth-failed'
@@ -33,13 +35,19 @@ function handleOf(identity: RineIdentity): string {
   return identity.handle === null ? 'unknown' : shownHandle(identity.handle, null, 32)
 }
 
+/** Which identity this is: the rung that chose its dir, and a warning when the dir is a copy of another agent's. */
+function identityTag({ source, copiedFrom }: RineIdentity): string {
+  return (source === null ? '' : ` · ${source}`) + (copiedFrom === null ? '' : ' · copy?')
+}
+
 function suffixes(input: StatusInput, isLive: boolean): string {
   const { identity, stream, now, wokeAt } = input
-  let text = ''
+  let text = identity.agentId === null ? '' : identityTag(identity)
   if (identity.isBelowFloor && identity.cliVersion !== null) {
     text += ` · CLI ${safeLine(identity.cliVersion, 20)} < ${RINE_CLI_TESTED_FLOOR}`
   }
   if (!identity.isStateWritable) text += ' · state read-only'
+  if (input.isAdminAskBroken) text += ' · ask-admin: catalog unreadable'
   if (stream.unreadable > 0) text += ` · ${stream.unreadable} unreadable`
   if (isLive && wokeAt !== null && now - wokeAt < WOKE_WINDOW_MS) text += ' · woke Claude'
   return text
@@ -78,13 +86,19 @@ function liveText(input: StatusInput): string {
   return (unread > 0 ? `${base} · ${unread} unread` : base) + suffixes(input, true)
 }
 
+/** Several agents is final until the person picks one with `/rine-identity`; only an unreachable CLI is retried (`ensure` re-detects it). */
+function identityText(issue: RineIdentity['issue']): string {
+  if (issue === IdentityIssue.SeveralAgents) return 'rine · several agents · /rine-identity'
+  return 'rine · identity unknown · retrying'
+}
+
 export function statusText(input: StatusInput): string | undefined {
   if (input.isDetecting) return 'rine \u25cc starting\u2026'
   if (input.mode === 'headless') return undefined
   if (input.mode === 'unregistered') return 'rine · not registered · /rine-setup'
   if (input.mode === 'mcp-only') return 'rine · CLI missing (MCP only)'
   if (input.mode === 'ready' && input.identity.agentId === null) {
-    return 'rine · identity unknown · retrying' + suffixes(input, false)
+    return identityText(input.identity.issue) + suffixes(input, false)
   }
   const { stream, now } = input
   const phase = stream.phase

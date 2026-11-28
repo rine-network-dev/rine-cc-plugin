@@ -345,7 +345,7 @@ for (const surface of SURFACES) {
   for (const [name, status, sentence, shown] of [
     ['needsOrgKey', { phase: 'stopped', reason: 'needs_org_key' }, 'This view needs the org key.', 'This view needs the org key.'],
     ['noIdentity', { phase: 'stopped', reason: 'no_identity' }, 'No key for an org on this machine.', 'No key for an org on this machine.'],
-    ['oldCli', { phase: 'stopped', reason: 'cli_too_old' }, null, 'This tab needs rine CLI 0.22.0 or later.'],
+    ['oldCli', { phase: 'stopped', reason: 'cli_too_old' }, null, 'This tab needs rine CLI 0.25.0 or later.'],
     ['paused', { phase: 'paused', reason: 'rate_limited' }, "Paused for 30 s: your org's read limit was reached.", "Paused for 30 s: your org's read limit was reached."]
   ] as const) {
     test(`test_orgTab_${name}_saysWhyInPlainWords_on_${surface}`, async ($, on) => {
