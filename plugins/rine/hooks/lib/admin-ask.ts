@@ -1,12 +1,12 @@
 import { GUARDED_SHELL_TOOLS, isShellTool } from './guard'
 import { isRecord, nonEmpty } from './narrow'
 import type { Ports } from './ports'
-import { TOOL_PATTERN } from './refs'
+import { ANY_ENTRY_TOOL_PATTERN } from './refs'
 import { safeLine } from './sanitize'
 import { isRineWord, segments, unquoted } from './shell-words'
 
-/** The tools the ask hook looks at: every shell tool and every tool of the rine MCP server. */
-export const ASKED_TOOLS = new RegExp(`^(?:${GUARDED_SHELL_TOOLS.join('|')})$|${TOOL_PATTERN.source}`)
+/** The tools the ask hook looks at: every shell tool and every rine tool of the plugin's MCP server or a standalone rine entry. */
+export const ASKED_TOOLS = new RegExp(`^(?:${GUARDED_SHELL_TOOLS.join('|')})$|${ANY_ENTRY_TOOL_PATTERN.source}`)
 
 /** The tier whose operations run without asking; every other tier (admin, reader, and any a newer CLI adds) asks. */
 const AGENT_TIER = 'agent'
@@ -90,7 +90,7 @@ const isIndirect = (words: readonly string[]): boolean => isVariable(words[0]) |
  * tool asks. A shell line asks when any of its `rine` invocations is an admin path, not only the first, or when it runs rine in a form that cannot be read.
  */
 export function adminAskReason(catalog: AdminCatalog | null, e: { tool: string; command?: unknown }): string | null {
-  const tool = TOOL_PATTERN.exec(e.tool)?.[1]
+  const tool = ANY_ENTRY_TOOL_PATTERN.exec(e.tool)?.[1]
   if (tool !== undefined) {
     if (catalog === null) return ASK_CATALOG_FAILED
     return catalog.gatedTools.has(tool) ? askReason(tool) : null

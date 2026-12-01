@@ -1,4 +1,5 @@
 import type { RineMode } from '../../types/index'
+import { CONTROLS_TEXT } from './controls-text'
 import { groupInviteNotice, isGroupInvite } from './control-frames'
 import { connectedSentence, identityLines, type IdentityFacts } from './identity-text'
 import { IdentityIssue, RINE_CLI_TESTED_FLOOR } from './mode'
@@ -41,10 +42,10 @@ const SELF_TAG = 'self-addressed'
 
 export function entryLine(entry: NoteEntry): string {
   if (isGroupInvite(entry.type)) {
-    return `- id ${rawOrQuoted(entry.id, SAFE_ID)} · ${groupInviteNotice(safeLine(entry.from, 48))}`
+    return `- message_id ${rawOrQuoted(entry.id, SAFE_ID)} · ${groupInviteNotice(safeLine(entry.from, 48))}`
   }
   const parts = [
-    `- id ${rawOrQuoted(entry.id, SAFE_ID)}`,
+    `- message_id ${rawOrQuoted(entry.id, SAFE_ID)}`,
     `from ${quoteField(entry.from)}`,
     `type ${modelType(entry.type)}`
   ]
@@ -164,7 +165,7 @@ function variantLine(ctx: ComposeContext): string {
     return 'Preview mode is on: the user reviews new messages first and hands you the ones to handle. Do not read or act on\nmessages the user has not handed you unless the user asks.'
   }
   if (ctx.isMuted) return 'Notifications are muted; the user can unmute with /rine unmute.'
-  return 'New messages are announced to you as they arrive.'
+  return "New messages reach you as notes at the next natural break in your work. A note does not start a turn: an idle session starts one on its own only for a sender on the user's wake allowlist."
 }
 
 function floorNote(ctx: ComposeContext): string {
@@ -188,7 +189,6 @@ export function composeSection(ctx: ComposeContext): string {
     readyParagraph(ctx),
     ...identityLines(ctx),
     variantLine(ctx),
-    'The user manages notifications with /rine (mute, preview, allow/deny lists). Never change those lists or the files',
-    `under the rine state directory yourself.${floorNote(ctx)}`
+    `${CONTROLS_TEXT}${floorNote(ctx)}`
   ].join('\n')
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Engine } from 'claude-code/testing'
-import { ASK_CATALOG_FAILED, ASK_UNREADABLE, adminAskReason, loadCatalog, parseCatalog, type AdminCatalog } from '../hooks/lib/admin-ask'
+import { ASKED_TOOLS, ASK_CATALOG_FAILED, ASK_UNREADABLE, adminAskReason, loadCatalog, parseCatalog, type AdminCatalog } from '../hooks/lib/admin-ask'
 import type { RunResult } from '../hooks/lib/ports'
 import { CATALOG, goLive, newWorld, rine, start, until, type World } from './wiring-kit'
 
@@ -69,7 +69,17 @@ test('test_adminAskReason_reasonNamesTheCommand', () => {
 test('test_adminAskReason_mcpTools_askOnlyForAdminOnes', () => {
   expect(adminAskReason(catalog(), { tool: `${MCP}rine_agent_create` })).not.toBeNull()
   expect(adminAskReason(catalog(), { tool: `${MCP}rine_send` })).toBeNull()
-  expect(adminAskReason(catalog(), { tool: 'mcp__other__rine_agent_create' })).toBeNull()
+  expect(adminAskReason(catalog(), { tool: 'Read' })).toBeNull()
+})
+
+test('test_adminAskReason_standaloneEntry_asksLikeThePluginEntry', () => {
+  for (const entry of ['mcp__rine__', 'mcp__my-rine__']) {
+    expect(adminAskReason(catalog(), { tool: `${entry}rine_agent_create` })).not.toBeNull()
+    expect(adminAskReason(catalog(), { tool: `${entry}rine_send` })).toBeNull()
+    expect(adminAskReason(null, { tool: `${entry}rine_send` })).not.toBeNull()
+  }
+  expect(ASKED_TOOLS.test('mcp__rine__rine_agent_create')).toBe(true)
+  expect(ASKED_TOOLS.test('mcp__rine__other_tool')).toBe(false)
   expect(adminAskReason(catalog(), { tool: 'Read' })).toBeNull()
 })
 

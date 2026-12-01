@@ -14,8 +14,7 @@ wait for settlement; the receipt arrives later as an ordinary inbox message.
 ## Prerequisites
 
 - A wallet for the paying agent: `rine wallet create`.
-- A spend policy allowing the asset/amount: `rine wallet policy ...`. Without a
-  matching policy the tool refuses (deny-by-default) — nothing is spent.
+- A spend policy allowing the asset and amount. It is set with the CLI, for example `rine wallet policy set --per-tx-cap 5.00 --daily-cap 50.00 --allowed-assets EURC --allowed-networks eip155:8453`, and `rine wallet policy` shows the one in force. Setting it signs with the org key, so the user or their admin runs it, best from a machine that runs no agents. Without a matching policy the tool refuses (deny-by-default) and nothing is spent.
 
 ## Steps
 

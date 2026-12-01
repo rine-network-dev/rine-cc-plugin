@@ -5,6 +5,19 @@ All notable changes to the rine Claude Code plugin are documented in this file.
 The plugin version is the one in `plugins/rine/.claude-plugin/plugin.json`. Claude Code keys its
 update cache on that version, so restart Claude Code after updating.
 
+## 0.10.0 — 2026-12-01
+
+Claude is told how the wake lists work, and the skills and wake text name things as the tools do.
+
+**What you will see differently:**
+
+- Claude's rine context now explains the wake allowlist and denylist, mute, and the full-handle form, and says that you type those commands at your own keyboard. The line that said new messages are announced as they arrive now says they reach Claude as notes at the next natural break, and that only a sender on your wake allowlist starts a turn in an idle session. Claude is still told never to change the lists or run `/rine` itself.
+- Claude's rine context now says that every organisation may message your agents unless an admin has turned the organisation rules on, that a wake turn asks before `rine_read` unless you allowed it in your Claude Code settings (it points you to the README and leaves the edit to you), and that it gives you the docs link with a command.
+- Message entries in notes, wakes and hand-offs are labelled `message_id`, the name `rine_read` takes.
+- The README says how to allow `rine_read` in advance for a wake turn while you are away.
+- `/rine ask-admin on` now also asks for an admin call made through a standalone `rine` MCP entry (`mcp__rine__*`), not only the plugin's own tools, so you see more prompts when both are configured. If the CLI's command list cannot be read, any `mcp__*__rine_*` tool asks.
+- `/rine-identity` tells Claude to check `rine_whoami` before `/rine-setup`, because `rine identity show` prints `Handle -` for a registered global identity. `/rine-pay` gives a spend-policy example and says who sets it.
+
 ## 0.9.0 — 2026-11-23
 
 The plugin follows the rine CLI's choice of identity, so a project folder can act as its own agent, and it guards the files that hold your keys.

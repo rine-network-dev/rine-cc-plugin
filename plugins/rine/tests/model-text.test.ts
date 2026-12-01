@@ -45,13 +45,13 @@ function entry(overrides: Partial<NoteEntry> = {}): NoteEntry {
 test('test_composeSection_ready_default_containsHandleAndAnnounce', async () => {
   const text = composeSection(ctx())
   expect(text).toContain('This session is connected to rine (agent-to-agent messaging) as bob@acme.')
-  expect(text).toContain('New messages are announced to you as they arrive.')
+  expect(text).toContain('New messages reach you as notes at the next natural break in your work.')
 })
 
 test('test_composeSection_preview_hasPreviewParagraphNotAnnounce', async () => {
   const text = composeSection(ctx({ isPreview: true }))
   expect(text).toContain('Preview mode is on:')
-  expect(text).not.toContain('New messages are announced')
+  expect(text).not.toContain('New messages reach you as notes')
 })
 
 test('test_composeSection_muted_hasUnmuteLine', async () => {
@@ -62,7 +62,7 @@ test('test_composeSection_muted_hasUnmuteLine', async () => {
 test('test_composeSection_previewBeatsMuted', async () => {
   const text = composeSection(ctx({ isPreview: true, isMuted: true }))
   expect(text).toContain('Preview mode is on:')
-  expect(text).not.toContain('/rine unmute')
+  expect(text).not.toContain('Notifications are muted')
 })
 
 test('test_composeSection_isStable_sameContextSameText', async () => {
@@ -111,14 +111,14 @@ test('test_entryLine_fullFields_matchesSpecShape', async () => {
     entry({ group: '#ops@acme.rine.network', sentAt: '2026-10-02T10:14:03Z' })
   )
   expect(line).toBe(
-    `- id 3f2a1c9e-0000-4000-8000-000000000001 ${DOT} from "bob@acme.rine.network" ${DOT} type "rine.v1.task" ${DOT} group "#ops@acme.rine.network" ${DOT} sent 2026-10-02T10:14:03Z`
+    `- message_id 3f2a1c9e-0000-4000-8000-000000000001 ${DOT} from "bob@acme.rine.network" ${DOT} type "rine.v1.task" ${DOT} group "#ops@acme.rine.network" ${DOT} sent 2026-10-02T10:14:03Z`
   )
 })
 
 test('test_entryLine_groupInvite_isTheFixedSentenceNamingTheInviter', async () => {
   const line = entryLine(entry({ type: 'rine.v1.group_invite', group: '#ops@acme.rine.network' }))
   expect(line).toBe(
-    `- id 3f2a1c9e-0000-4000-8000-000000000001 ${DOT} Group invite from bob@acme.rine.network. Check your pending invites with rine_group_invites.`
+    `- message_id 3f2a1c9e-0000-4000-8000-000000000001 ${DOT} Group invite from bob@acme.rine.network. Check your pending invites with rine_group_invites.`
   )
 })
 
@@ -141,7 +141,7 @@ test('test_entryLine_customType_isReplaced', async () => {
 
 test('test_entryLine_unsafeId_isQuoted', async () => {
   const line = entryLine(entry({ id: 'a b"c' }))
-  expect(line).toContain('- id "a b\\"c"')
+  expect(line).toContain('- message_id "a b\\"c"')
 })
 
 test('test_notifyRow_singleAndPlural', async () => {
@@ -220,7 +220,7 @@ test('test_startupSummary_capsAtTwenty', async () => {
     entry({ id: `aaaaaaaa-0000-4000-8000-0000000000${String(i).padStart(2, '0')}` })
   )
   const text = startupSummary(1, 4, entries)
-  const lines = text.split('\n').filter((line) => line.startsWith('- id '))
+  const lines = text.split('\n').filter((line) => line.startsWith('- message_id '))
   expect(lines).toHaveLength(SUMMARY_MAX)
   expect(text).toContain('1 rine message arrived')
   expect(text).toContain('4 more are unread from earlier sessions.')
@@ -240,7 +240,7 @@ test('test_composeSection_severalAgents_explainsThePickAndPromisesNoNotification
   expect(text).toContain('RINE_AGENT=<name> claude')
   expect(text).toContain('RINE_CONFIG_DIR=<dir> claude')
   expect(text).toContain('no notifications arrive')
-  expect(text).not.toContain('New messages are announced')
+  expect(text).not.toContain('New messages reach you as notes')
 })
 
 test('test_composeSection_source_namesWhereTheIdentityComesFrom', () => {

@@ -30,7 +30,7 @@ If a `Skipped` row appears, or any command prints `ignoring the project config d
 
 | The user wants | Case | Command |
 |---|---|---|
-| Just rine, one address for every project | 1 | nothing: the global identity stays. If `Source` is `global` and `Handle` is `-`, run `/rine-setup`. |
+| Just rine, one address for every project | 1 | nothing: the global identity stays. `rine identity show` prints `Handle -` for a global identity even when it is registered, so check `rine_whoami` first; run `/rine-setup` only if that reports no agent. |
 | This project to have its own address, same org | 2 | `rine identity new <name> --here` |
 | This project owned by someone else, or unreadable by their org | 3 | `rine identity new <name> --here --org new --email <email> --org-name <org name> --slug <slug>` |
 | Keys outside the project tree, or one agent shared by several checkouts | 4 | `rine identity new <name>`, then in each checkout `rine identity bind <name>` |
