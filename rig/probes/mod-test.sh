@@ -25,6 +25,8 @@ make_plugin_copy "$COPY"
 out="$(cd "$COPY" && env -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_API_KEY claude plugin test . 2>&1)"; rc=$?
 printf '%s\n' "$out" > "$WORK/out.log"
 printf '%s\n' "$out" | tail -8 | while IFS= read -r line; do info "mod-test: $line"; done
+# The tail shows only totals; name every failing test, with the lines bun prints before it, so a red is diagnosable.
+printf '%s\n' "$out" | grep -B 12 -E '^\(fail\) ' | while IFS= read -r line; do info "mod-test: $line"; done
 
 # --- T1 -----------------------------------------------------------------------------------
 if [ "$rc" -eq 0 ]; then

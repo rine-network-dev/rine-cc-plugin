@@ -90,8 +90,8 @@ leg_limits() {
         pass "RINE_MCP_ADMIN=0 lists no rine_onboard ($(json_get "${MCP[admin0]}" count) of $(json_get "${MCP[default]}" count) tools)"
     fi
     expect "default ListTools: tools with annotations" "$(json_get "${MCP[default]}" annotated)" "$(json_get "${MCP[default]}" count)"
-    expect "default ListTools: tools with a requiresUserInteraction marker" "$(json_get "${MCP[default]}" marked)" 0
-    expect "RINE_MCP_CONFIRM=all (control): tools with the marker" "$(json_get "${MCP[confirm]}" marked)" "$(json_get "${MCP[confirm]}" count)"
+    expect "default ListTools: tools with a requiresUserInteraction marker (only the fleet sign-in link)" "$(json_get "${MCP[default]}" marked)" rine_fleet_connect
+    expect "RINE_MCP_CONFIRM=all (control): tools with the marker" "$(json_get "${MCP[confirm]}" marked | tr ',' '\n' | grep -c .)" "$(json_get "${MCP[confirm]}" count)"
     expect "rine_whoami over MCP started in A: config_dir" "$(json_get "${MCP[default]}" whoami.config_dir)" "$HOME/.config/rine-ids/project.alpha"
     expect "rine_whoami over MCP started in A: config_dir_shown" "$(json_get "${MCP[default]}" whoami.config_dir_shown)" "$IDROOT/A/.rine"
     mcp_tools sub "" "$IDROOT/A/sub/dir"
@@ -107,6 +107,6 @@ mcp_tools() {
     MCP[$key]="$(cd "$SCRATCH" && env ${setting:+"$setting"} CLAUDE_PROJECT_DIR="$project" node "$PROBES/fixtures/mcp-session.mjs" "$PLUGIN_DIR/.mcp.json" "$project" --call rine_whoami 2> /dev/null)"
     if [ -z "${MCP[$key]}" ]; then
         fail "the MCP server ($key) listed nothing"
-        MCP[$key]='{"count":0,"names":[],"annotated":0,"marked":0,"whoami":{}}'
+        MCP[$key]='{"count":0,"names":[],"annotated":0,"marked":"","whoami":{}}'
     fi
 }

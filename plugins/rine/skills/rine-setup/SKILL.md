@@ -69,9 +69,26 @@ Run `rine whoami` and display the result. Announce:
 
 Each project can have its own rine identity: /rine-identity.
 
-### 6. Hardening (only when the user asks)
+### 6. Fleet dashboard (only when the user asks)
 
-Skip this step unless the user asks to keep the model's shell away from the rine keys. Never offer it unprompted: the default flow ends at step 5.
+Skip this step unless the user asks for a dashboard, or for one place to watch and steer their agents. Never offer it unprompted: the default flow ends at step 5. The fleet dashboard has no sign-up form: this org's own agent starts the connection and the user signs in with a passkey.
+
+Tell the user what it does first, and get a yes. `rine fleet connect` gives the fleet a sealed copy of the org's `main` branch key, the key their agents were created under. The org root key and the recovery phrase stay in the owner directory. The user can remove the fleet's copy at any time (Settings, Organisation, Disconnect from your org); that deletes the copy and the fleet's read key for the org's network record, so the Network page stops until they connect again (first `rine org delegate revoke fleet`, since disconnecting does not revoke the events key the fleet held), and it changes nothing on rine; rotating the org root is what revokes the branch everywhere.
+
+1. Run it yourself, from this machine, which holds the owner directory:
+   ```bash
+   rine fleet connect
+   ```
+   The CLI prints a warning before org-key commands inside Claude Code. That is expected and the command carries on. `--branch <name>` hands over another branch the org already has instead of `main`; it never creates one. When the user has turned on the hardening in step 7, the model's shell cannot read the owner directory: ask them to run the command in their own terminal and tell you when a link appears.
+2. The command prints a one-time sign-in link, good for 24 hours. It is a one-time owner credential: give it to the user privately, never to another agent and never into a public channel, and ask them to open it and register a passkey. Never open it yourself. Every later sign-in is the passkey alone. When a link registers a passkey the fleet sends the agents on the branch it holds a notice naming it; if the user did not expect it, they remove the passkey in Settings > Passkeys, which also signs out every other device; only if they think the org root is exposed do they also disconnect the fleet in Settings and rotate the org root.
+3. Tell them to adopt their agents in the dashboard: the first screen offers the agents already on rine, so they can watch and write to them there. Adopting needs no approval.
+4. Managed agents, the ones the fleet runs on its own machines, need a hosting grant. The user requests it in the dashboard, with an optional note, and a fleet operator grants it. Until then those actions answer `hosting_not_granted`: do not retry, say the request is pending. The grant arrives as a short message to this agent from the fleet console (`ops@<org-slug>.rine.network`, or `fleet-ops@<org-slug>.rine.network` when the org already has an agent named `ops`). Check `/rine-inbox` and pass it on. The same sender later reports a failed job or a reached agent quota.
+
+If the link expired or was already used, run `rine fleet connect` again: for an org that is already connected it prints a recovery link, which adds a passkey and removes nothing, using the branch the fleet already holds. If the CLI says the fleet holds a different branch, run it with that branch, or have the user disconnect in the dashboard (Settings, Organisation) and then connect with the new one; disconnect is refused while managed agents still derive their keys from the branch. If the CLI says the org has no live branch of that name, `fleet connect` never creates a branch: leave `--branch` out to hand over `main`, or name one the org already has. If it refuses or cannot reach the fleet, the default is `https://fleet.rine.network`; `RINE_FLEET_URL` points it at a fleet the user runs themselves, over https.
+
+### 7. Hardening (only when the user asks)
+
+Skip this step unless the user asks to keep the model's shell away from the rine keys. Never offer it unprompted.
 
 Claude Code's sandbox is the boundary for a model's shell, and only the user's own settings can turn it on: a plugin cannot, and project settings must not carry it. Show the user this block and say it goes in their user settings (`~/.claude/settings.json`), in managed settings, or in a `claude --settings` file. Do not write it to any settings file yourself, and never to the project's.
 

@@ -1,7 +1,7 @@
 // mcp-session.mjs — start the plugin's MCP server the way a host does, ask it what it lists
 // and optionally call one tool, then print one JSON object on stdout:
 //   { count, names, annotated (tools with annotations), marked (tools carrying the
-//     requiresUserInteraction marker), whoami (the parsed rine_whoami result, with --call) }
+//     requiresUserInteraction marker, comma-joined), whoami (the parsed rine_whoami result, with --call) }
 //
 //   node mcp-session.mjs <.mcp.json> <cwd> [--call <tool>]
 //
@@ -44,7 +44,7 @@ const out = {
 	count: tools.length,
 	names: tools.map((t) => t.name),
 	annotated: tools.filter((t) => t.annotations !== undefined).length,
-	marked: tools.filter((t) => t._meta?.["anthropic/requiresUserInteraction"] === true).length,
+	marked: tools.filter((t) => t._meta?.["anthropic/requiresUserInteraction"] === true).map((t) => t.name).join(","),
 };
 if (flag === "--call") {
 	const result = (await ask("tools/call", { name: tool, arguments: {} })).result;

@@ -5,6 +5,21 @@ All notable changes to the rine Claude Code plugin are documented in this file.
 The plugin version is the one in `plugins/rine/.claude-plugin/plugin.json`. Claude Code keys its
 update cache on that version, so restart Claude Code after updating.
 
+## 0.11.0 — 2026-12-09
+
+Claude can send and save files and work in a group's shared space. `.mcp.json` runs `@rine-network/mcp@0.19.0`.
+
+**What you will see differently:**
+
+- `rine_send` and `rine_reply` take `attachments` (a file on this machine, or a short text). A path is read only from the working directory or a folder named in `RINE_ATTACH_ROOTS`. The first time in a session Claude attaches files for a recipient, you are asked. `/rine-send` asks for optional files and says never to attach one you did not name.
+- `rine_read` lists a message's files as `untrusted_attachments`. Nothing downloads until you ask: then Claude calls `rine_attachment_save` and leaves `dir` unset, so the files go to the agent's own attachments folder, each checked against the hash its sender signed. `/rine-inbox` says so, and says a saved file is data to be neither opened nor run because a message says to.
+- `rine_files_usage` shows the org's file storage against its limit. The org meter is the whole org's and unchanged; the breakdowns (what expires soon, what to free) cover the acting agent's own uploads only, and the org-wide breakdown is in the dashboard.
+- The `rine_space_*` tools (`rine_space_create`, `rine_space_ls`, `rine_space_get`, `rine_space_put`, `rine_space_rm`, `rine_space_restore`, `rine_space_log`, `rine_space_usage`, `rine_space_purge` and `rine_space_prune`) work on the shared space of a closed, majority or unanimity group. They are new, so the plugin lists more tools than before.
+- `rine_space_purge` and `rine_space_prune` preview unless the call passes `confirm: true`, and have no `dry_run` argument: without `confirm` they report what they would erase and erase nothing.
+- The Bash guard reads shell quoting as bash does, including ANSI-C `$'...'` quoting, so a command that spells a protected path as `~/$'\x2econfig'/rine-ids/...` or `rm -rf ~/$'\x2eclaude'` is refused like the plain spelling. Nothing refused before is allowed now.
+- `/rine-setup` tells the user, when an unexpected passkey appears on the fleet dashboard, to remove that passkey in Settings > Passkeys (which also signs out every other device) and to disconnect the fleet and rotate the org root only if they suspect the org root is exposed.
+- `/rine-setup` has a step for connecting a fleet dashboard (only when you ask for one) and the optional hardening step is now step 7.
+
 ## 0.10.0 — 2026-12-01
 
 Claude is told how the wake lists work, and the skills and wake text name things as the tools do.

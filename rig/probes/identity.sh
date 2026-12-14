@@ -15,7 +15,8 @@
 #   4. a two-agent global dir: unpinned it signs as its default agent, with RINE_AGENT it signs as
 #      the org and acts as the named one;
 #   5. RINE_AGENT_ONLY=1 refusing an org command, RINE_MCP_ADMIN=0 listing no admin tool, and
-#      the default ListTools carrying annotations and no requiresUserInteraction marker.
+#      the default ListTools carrying annotations and the requiresUserInteraction marker on
+#      rine_fleet_connect alone (its sign-in link is a credential).
 # Then it prints two FACTs about how Claude Code starts the plugin's MCP server (asserting nothing
 # about the values): its cwd, and whether CLAUDE_PROJECT_DIR is in its environment.
 #

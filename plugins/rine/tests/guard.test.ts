@@ -181,3 +181,26 @@ test('test_checkToolCall_everyShellRunningTool_isHeldToTheOrgViewAndSecretChecks
     expect(await checkToolCall(fakeReal(), ENV, { tool, command: 'git status' }), tool).toBeNull()
   }
 })
+
+test('test_guard_refuses_key_read_when_path_spelled_with_ansi_c_hex_escape', async () => {
+  const deny = { deny: DENY_OWNER_SECRET }
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: "cat ~/$'\\x2econfig'/rine-owner/root.key" })).toEqual(deny)
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: "cat ~/.config/rine-owner/$'\\162oot.key'" })).toEqual(deny)
+})
+
+test('test_guard_refuses_remove_of_claude_dir_when_spelled_with_ansi_c_escape', async () => {
+  const deny = { deny: DENY_MANAGED }
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: "rm -rf ~/$'\\x2eclaude'" })).toEqual(deny)
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: "rm -rf ~/$'\\u002eclaude'" })).toEqual(deny)
+})
+
+test('test_guard_keeps_refusing_later_words_when_a_quoted_span_holds_a_dollar_quote', async () => {
+  const bash = (command: string) => checkToolCall(fakeReal(), ENV, { tool: 'Bash', command })
+  expect(await bash(`grep '^foo$' f && rine "tui" && echo 'done'`)).toEqual({ deny: DENY_ORG_VIEW })
+  expect(await bash(`echo 'a$' ; rm -rf "$HOME/.claude" ; echo 'b'`)).toEqual({ deny: DENY_MANAGED })
+  expect(await bash(`echo "$'" ; rm -rf "$HOME/.claude" ; echo 'b'`)).toEqual({ deny: DENY_MANAGED })
+})
+
+test('test_guard_allows_ordinary_ansi_c_word_when_it_names_nothing_protected', async () => {
+  expect(await checkToolCall(fakeReal(), ENV, { tool: 'Bash', command: "echo $'tab\\there\\n\\x21 it\\'s' > out.txt" })).toBeNull()
+})

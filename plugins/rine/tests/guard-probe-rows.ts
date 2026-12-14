@@ -1,4 +1,5 @@
 import { type ProbeRow } from './guard-probes'
+import { QUOTING_ROWS } from './guard-probe-quoting-rows'
 
 /** The structured tools are read in full: a path or pattern is placed with its symbolic links followed, and a glob is judged by what it could expand to. */
 const TOOL_ROWS: readonly ProbeRow[] = [
@@ -195,4 +196,4 @@ const ORDINARY_ROWS: readonly ProbeRow[] = [
 ]
 
 /** Every probe the guard's audits keep: refused or allowed, one row each. Each row's reading is of the words as typed, never of a shell's expansion. */
-export const PROBE_ROWS: readonly ProbeRow[] = [...TOOL_ROWS, ...NAMING_ROWS, ...REMOVER_ROWS, ...ORDINARY_ROWS]
+export const PROBE_ROWS: readonly ProbeRow[] = [...TOOL_ROWS, ...NAMING_ROWS, ...REMOVER_ROWS, ...ORDINARY_ROWS, ...QUOTING_ROWS]
