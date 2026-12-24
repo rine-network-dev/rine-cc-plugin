@@ -6,7 +6,8 @@ import { BAND_PROPS, MSG_ID, T0, PANE_PROPS, VERIFIED_BOB, goLive, holdMessage, 
 const mountPane = ($: Engine) =>
   $.ui.mount({ plugin: 'rine', surface: 'terminal', component: 'Pane', props: PANE_PROPS as never, requestId: 'rine-inbox' })
 
-test('test_preview_paneHandOff_submitsAHandOffWithRineOrigin', async ($, on) => {
+// Drives the pane through a full hand-off: past 5 s on a box at load 50+, so it gets more than the 5 s default.
+test('test_preview_paneHandOff_submitsAHandOffWithRineOrigin', { timeoutMs: 15_000 }, async ($, on) => {
   const world = newWorld(on)
   await holdMessage($, world)
   await $.classic.UserPromptSubmit({ prompt: 'hi', permission_mode: 'default' } as never)

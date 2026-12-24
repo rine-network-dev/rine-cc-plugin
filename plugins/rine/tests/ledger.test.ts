@@ -11,7 +11,6 @@ import {
   mirrorLedger,
   normalizeLedger,
   pruneEntries,
-  readToolTarget,
   summarizeBacklog,
   type LedgerFile
 } from '../hooks/lib/ledger'
@@ -126,17 +125,6 @@ test('test_applyRequests_freshRequests_areAppliedOnce', () => {
 test('test_applyRequests_appliedIdsGone_fromTheFile_areForgotten', () => {
   const result = applyRequests([], [{ id: 'r2', kind: 'read', entryId: 'x', at: 1 }], ['r1'])
   expect(result.applied).toEqual(['r2'])
-})
-
-test('test_readToolTarget_rineRead_returnsMessageId', () => {
-  expect(readToolTarget('mcp__plugin_rine_rine__rine_read', { message_id: 'm-9' })).toBe('m-9')
-})
-
-test('test_readToolTarget_otherToolOrBadInput_isNull', () => {
-  expect(readToolTarget('mcp__plugin_rine_rine__rine_send', { message_id: 'm-9' })).toBeNull()
-  expect(readToolTarget('Read', { message_id: 'm-9' })).toBeNull()
-  expect(readToolTarget('mcp__plugin_rine_rine__rine_read', { message_id: 4 })).toBeNull()
-  expect(readToolTarget('mcp__plugin_rine_rine__rine_read', { message_id: '' })).toBeNull()
 })
 
 test('test_mirrorLedger_freshNotifiedAfterBaseline_isReportedOnce', () => {

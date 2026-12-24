@@ -84,6 +84,76 @@ def check_static(src, plugin):
         emit("PASS", "V7 neither monitors/ nor scripts/ exists under the plugin dir")
 
 
+# Codex reads these under `interface:` only; a flat file is ignored. Its limits (Codex 0.177.4 source):
+# display_name 64, short_description and default_prompt 1,024 characters.
+OPENAI_YAML_KEYS = {"interface", "policy"}
+OPENAI_INTERFACE_KEYS = {"display_name", "short_description", "default_prompt"}
+OPENAI_SHORT_MAX = 1024
+# Where the rig mounts the pocket plugin; compose.cc.yml sets CC_POCKET_SRC to the same path.
+DEFAULT_POCKET_SRC = "/work/rine-pocket"
+
+
+def mcp_url(doc):
+    """The rine server's url in an MCP manifest, or None when the manifest does not have that shape."""
+    try:
+        url = doc["mcpServers"]["rine"]["url"]
+    except (KeyError, TypeError):
+        return None
+    return url if isinstance(url, str) else None
+
+
+def check_pocket(pocket):
+    if not os.path.isdir(pocket):
+        emit("FAIL", f"P1 rine-pocket tree not found at {pocket} (set CC_POCKET_SRC; the rig mounts it)"); return
+    # P1 — rine-pocket carries two manifest layouts (Claude, Agent Plugins); both parse and name one URL.
+    docs = {}
+    for rel in (".claude-plugin/plugin.json", ".mcp.json", "plugin.json", "mcp.json"):
+        try:
+            with open(os.path.join(pocket, rel)) as fh:
+                docs[rel] = json.load(fh)
+        except Exception as exc:
+            emit("FAIL", f"P1 rine-pocket/{rel} unreadable: {exc}"); return
+    emit("PASS", "P1 rine-pocket manifests all parse as JSON")
+    claude_url, root_url = mcp_url(docs[".mcp.json"]), mcp_url(docs["mcp.json"])
+    if claude_url is None or root_url is None:
+        emit("FAIL", "P1 rine-pocket .mcp.json and mcp.json must each carry mcpServers.rine.url as a string"); return
+    emit("PASS" if claude_url == root_url else "FAIL",
+         f"P1 rine-pocket MCP urls {'equal' if claude_url == root_url else 'differ'}: {claude_url} vs {root_url}")
+    same_version = docs[".claude-plugin/plugin.json"].get("version") == docs["plugin.json"].get("version")
+    emit("PASS" if same_version else "FAIL", "P1 rine-pocket manifests carry one version")
+
+    # P2 — openai.yaml keys are exactly the known set (it names no tool).
+    try:
+        with open(os.path.join(pocket, "skills", "rine", "agents", "openai.yaml")) as fh:
+            openai = yaml.safe_load(fh)
+        keys = set(openai)
+    except Exception as exc:
+        emit("FAIL", f"P2 rine-pocket openai.yaml unreadable: {exc}"); return
+    emit("PASS" if keys == OPENAI_YAML_KEYS else "FAIL", f"P2 rine-pocket openai.yaml keys {sorted(keys)}")
+    face = openai.get("interface") or {}
+    emit("PASS" if set(face) == OPENAI_INTERFACE_KEYS else "FAIL", f"P2 rine-pocket openai.yaml interface keys {sorted(face)}")
+    short = str(face.get("short_description", ""))
+    emit("PASS" if 0 < len(short) <= OPENAI_SHORT_MAX else "FAIL", f"P2 rine-pocket openai.yaml short_description is {len(short)} characters (max {OPENAI_SHORT_MAX})")
+    policy = openai.get("policy")
+    is_bool = isinstance(policy, dict) and isinstance(policy.get("allow_implicit_invocation"), bool)
+    emit("PASS" if is_bool else "FAIL", f"P2 rine-pocket openai.yaml policy.allow_implicit_invocation is {'a bool' if is_bool else 'not a bool'}")
+
+    # P4 — what Codex reads of the two Agent Plugin files: the interface under extensions["com.openai"], and an
+    # mcp.json with $schema and a type per server and no `auth` field (any of those missing, Codex lists no server).
+    ext = docs["plugin.json"].get("extensions") or {}
+    emit("PASS" if isinstance(ext.get("com.openai", {}).get("interface"), dict) and "com.openai.interface" not in ext else "FAIL",
+         'P4 rine-pocket plugin.json carries its interface under extensions["com.openai"] only')
+    servers = docs["mcp.json"].get("mcpServers") or {}
+    shaped = "$schema" in docs["mcp.json"] and bool(servers) and all("type" in v and "auth" not in v for v in servers.values())
+    emit("PASS" if shaped else "FAIL", "P4 rine-pocket mcp.json has $schema, a type per server and no auth field")
+
+    # P3 — the listable root manifest has no hooks and no apps (either bars the directory listing).
+    barred = sorted({"hooks", "apps"} & set(docs["plugin.json"]))
+    emit("FAIL" if barred else "PASS", f"P3 rine-pocket plugin.json {'carries ' + str(barred) if barred else 'has no hooks or apps'}")
+    hook_dirs = sorted(os.path.relpath(root, pocket) for root, dirs, _ in os.walk(pocket) if "hooks" in dirs)
+    emit("FAIL" if hook_dirs else "PASS", f"P3 rine-pocket tree {'has a hooks/ directory under ' + str(hook_dirs) if hook_dirs else 'has no hooks/ directory'}")
+
+
 def check_events():
     # V8 — `plugin validate --json` reports the hook events the mod registers in contents[].notes[].
     events = ("session.start session.end prompt.compose turn.start turn.step turn.complete "
@@ -115,3 +185,4 @@ if __name__ == "__main__":
         src = sys.argv[1]
         plugin = os.path.join(src, "plugins", "rine")
         check_static(src, plugin)
+        check_pocket(os.environ.get("CC_POCKET_SRC") or DEFAULT_POCKET_SRC)

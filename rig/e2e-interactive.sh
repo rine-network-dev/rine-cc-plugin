@@ -6,7 +6,7 @@
 # and tears everything down again. This is the tier the verify lane runs; it is NOT part of
 # ci.sh, whose rig stage stays auth-less (`run.sh --authless-only`).
 #
-#   rig/e2e-interactive.sh [--require-model] [--keep-stack] [--with-chain]
+#   rig/e2e-interactive.sh [--require-model] [--keep-stack] [--with-chain] [--with-cap]
 #
 #     --require-model  accepted for symmetry with run.sh. A missing credential is ALWAYS a
 #                      failure here (exit 2), never a named skip, so this flag changes nothing.
@@ -15,6 +15,8 @@
 #     --with-chain     also run step11 and step12, which cover features of a later build wave: a
 #                      self-addressed webhook wake and a ToolResult card in ctrl+o. The chain
 #                      passes once the code chain has built them.
+#     --with-cap       also run step18: drive the hour's wakes to 12 (about ten model turns) and check the
+#                      13th is held. It leaves the agent capped for an hour, so it runs last and on request.
 #
 # The rig image is selected by the env var CC_RIG_IMAGE (default rine-cc-rig:latest), which
 # compose.cc.yml reads. The credential CLAUDE_CODE_OAUTH_TOKEN reaches the container through
@@ -35,6 +37,8 @@ PROBE_NAME=e2e-interactive
 . "$HERE/probes/e2e-steps-b.sh"
 # shellcheck source=probes/e2e-steps-c.sh
 . "$HERE/probes/e2e-steps-c.sh"
+# shellcheck source=probes/e2e-steps-d.sh
+. "$HERE/probes/e2e-steps-d.sh"
 
 # --- globals the lib and the steps read -------------------------------------------------
 COMPOSE=${CC_RIG_COMPOSE:-"docker compose -p rine-cc-e2e -f $ROOT/compose.cc.yml"}
@@ -63,13 +67,15 @@ BOB=""
 STACK_STARTED=0
 KEEP_STACK=0
 WITH_CHAIN=0
+WITH_CAP=0
 
 for arg in "$@"; do
     case "$arg" in
         --require-model) : ;;  # a missing credential is already a hard failure here
         --keep-stack)    KEEP_STACK=1 ;;
         --with-chain)    WITH_CHAIN=1 ;;
-        *) printf 'usage: rig/e2e-interactive.sh [--require-model] [--keep-stack] [--with-chain]\n'; exit 2 ;;
+        --with-cap)      WITH_CAP=1 ;;
+        *) printf 'usage: rig/e2e-interactive.sh [--require-model] [--keep-stack] [--with-chain] [--with-cap]\n'; exit 2 ;;
     esac
 done
 
@@ -196,7 +202,9 @@ STEP_TITLES=(
     "allowlisted idle message wakes Claude" "an unverifiable message does not wake" "preview mode, band, pane and hand-off"
     "reply pane sends" "api pause and stop: stale, backoff, recovery" "plugin reload keeps the stream"
     "bypassPermissions session does not wake" "webhook event wakes an idle session (--with-chain)" "ToolResult card with raw toggle in ctrl+o (--with-chain)"
-    "org tab: acknowledgement, no org key, rows of a recorded org"
+    "org tab: acknowledgement, no org key, rows of a recorded org" "rine_read with id marks the message read"
+    "a shell rine read marks read, --peek does not" "rine_thread marks a verified received turn read"
+    "a wake inside the 30 s spacing is held, then wakes" "the 13th wake in an hour is held (--with-cap)"
 )
 
 # One step's failure must not stop the next: the steps record pass/fail and never exit.
@@ -205,8 +213,8 @@ run_step() {
     "step$1" || true
 }
 
-# Step 10 restarts the session in bypassPermissions mode, so it runs last but for step 13, which starts its own sessions.
-for n in 1 2 3 4 5 6 7 8 9; do run_step "$n"; done
+# Step 10 restarts the session in bypassPermissions mode, so it runs last but for step 13 and step 18, which start their own sessions.
+for n in 1 2 3 4 5 6 7 8 9 14 15 16 17; do run_step "$n"; done
 if [ "$WITH_CHAIN" = "1" ]; then
     run_step 11
     run_step 12
@@ -215,6 +223,7 @@ else
 fi
 run_step 10
 run_step 13
+if [ "$WITH_CAP" = "1" ]; then run_step 18; else skip "step18 drives twelve wakes and leaves the agent capped for an hour; run with --with-cap"; fi
 
 # --- end --------------------------------------------------------------------------------
 probe_exit

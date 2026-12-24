@@ -30,6 +30,20 @@ probe_exit() {
     return 0
 }
 
+# emit_rows FILE — turn a helper's `KIND<TAB>message` rows (python or node, PASS/FAIL/INFO) into assertions;
+# one reader for every probe that has a helper print its own rows.
+emit_rows() {
+    local kind msg
+    while IFS=$'\t' read -r kind msg; do
+        case "$kind" in
+            PASS) pass "$msg" ;;
+            FAIL) fail "$msg" ;;
+            INFO) info "$msg" ;;
+            *)    [ -n "${kind:-}" ] && info "helper: ${kind}${msg:+ $msg}" ;;
+        esac
+    done < "$1"
+}
+
 # --- credential detection ------------------------------------------------------------
 # Presence only. The value is never echoed, never passed on a command line, never logged.
 have_cc_credential() {

@@ -1,14 +1,14 @@
 import { read, update, type EngineInterface, type Register } from 'claude-code'
 import { registerRine, RINE_COMMAND } from './commands/rine'
-import { guardFailed, GUARDED_TOOLS } from './lib/guard'
-import type { RealPath } from './lib/guard-paths'
+import { guardFailed, GUARDED_TOOLS, MANAGED_FROM_CLAUDE } from './lib/guard'
+import { PLUGIN_STORE, type RealPath } from './lib/guard-paths'
 import type { Backend } from './lib/ports'
 import { createPreviewTexts } from './lib/preview'
-import { TOOL_PATTERN } from './lib/refs'
+import { READ_OBSERVED, TOOL_PATTERN } from './lib/refs'
 import { registerAdmin } from './register-admin'
 import { createOrg, registerOrg } from './register-org'
 import type { EnvName, Host, Published, Recalled } from './runtime/host'
-import { flagIn } from './runtime/host-flag'
+import { digestsIn, flagIn, sandboxIn } from './runtime/host-flag'
 import { createRuntime, type Runtime } from './runtime/runtime'
 import { delegateUi } from './runtime/ui-env'
 import { registerBand } from './ui/band'
@@ -102,15 +102,19 @@ async function recallState($: EngineInterface): Promise<Recalled> {
 function hostFor($: EngineInterface): Host {
   // `$.env.get` takes a literal name so the engine can list the variables a module reads: each row spells its own.
   const realPath: RealPath = async (path) => (await $.fs.stat(path, { resolve: true }).catch(() => undefined))?.realPath
+  const store = { get: (key: string) => $.store.get(key), set: (key: string, value: unknown) => $.store.set(key, value) }
   const env: Record<EnvName, () => Promise<string | undefined>> = {
     rineConfigDir: () => $.env.get('RINE_CONFIG_DIR'),
     home: () => $.env.get('HOME'),
-    claudeConfigDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
+    hostConfigDir: () => $.env.get('CLAUDE_CONFIG_DIR'),
     ownerDir: () => $.env.get('RINE_OWNER_DIR'),
     projectDir: () => $.env.get('CLAUDE_PROJECT_DIR')
   }
   return {
     backend: backendFor($),
+    toolPattern: TOOL_PATTERN,
+    guardedBelowConfigDir: [PLUGIN_STORE], configDirVariable: 'CLAUDE_CONFIG_DIR',
+    managedFrom: MANAGED_FROM_CLAUDE,
     env: (name) => env[name](),
     publish: (patch) => publishState($, patch),
     recall: () => recallState($),
@@ -118,13 +122,9 @@ function hostFor($: EngineInterface): Host {
       previews.keep(id, text)
       await update($, { ...previewRef, id }, () => flags)
     },
-    realPath,
-    loadDigests: async (key) => {
-      const kept = await $.store.get(key)
-      return Array.isArray(kept) ? kept.filter((one): one is string => typeof one === 'string') : []
-    },
-    saveDigests: (key, digests) => $.store.set(key, [...digests]),
-    flag: flagIn({ get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value) }, realPath),
+    realPath, sandbox: sandboxIn(store, () => $.settings.read()),
+    ...digestsIn(store),
+    flag: flagIn(store, realPath),
     spawn: (argv, env) => {
       const child = $.process.spawn({ argv, env })
       return { next: () => child.next(), return: () => child.return({ code: null, signal: 'SIGTERM' }) }
@@ -166,7 +166,7 @@ export const register: Register = (on) => {
   registerOrg(on, org)
   registerToolCards(on)
   registerRine(on, ui)
-  registerAdmin(on, async (e) => (await runtime?.askAdmin(e)) ?? null)
+  registerAdmin(on, async (e) => (await runtime?.askAdmin(e)) ?? null, async (e) => (await runtime?.askPost(e)) ?? null)
 
   on('session.start', async ($, e, next) => {
     await $.command.register(RINE_COMMAND)
@@ -207,10 +207,10 @@ export const register: Register = (on) => {
     return next(e)
   })
   on('tool.call', { tool: GUARDED_TOOLS }, async ($, e, next) => (await runtimeOf($).guard(e)) ?? next(e)).catch(() => guardFailed())
-  on('tool.call', { tool: TOOL_PATTERN }, async ($, e, next) => {
+  on('tool.call', { tool: READ_OBSERVED }, async ($, e, next) => {
     const ran = await next(e)
     if (e.agentId === undefined && ran.deny === undefined && !ran.isError) {
-      void runtimeOf($).readMarked(e.tool, e).catch(() => undefined)
+      void runtimeOf($).readMarked(e.tool, e, ran.text).catch(() => undefined)
     }
     return ran
   })

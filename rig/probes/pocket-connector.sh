@@ -4,7 +4,7 @@
 # compose passes as CLAUDE_CODE_OAUTH_TOKEN (SPEC_ROUND2 section 7); an API-key route is refused.
 #
 #   pocket-connector.sh check                       refuse an API-key route; require a subscription credential
-#   pocket-connector.sh add                         register the pocket connector (idempotent)
+#   pocket-connector.sh add                         register the pocket connector and its skill (idempotent)
 #   pocket-connector.sh login-begin                 start the connector's OAuth in tmux; print the authorize URL
 #   pocket-connector.sh login-finish <redirect url> hand the redirect back; require the connector connected
 #   pocket-connector.sh prompt <out file> [<session id>]   one `claude -p` turn, prompt text on stdin
@@ -54,6 +54,10 @@ print(("true" if s.get("loggedIn") else "false"), s.get("authMethod", "none"))' 
 }
 
 add() {
+    # The skill rine-pocket ships beside the connector, as a user skill (the plugin's own .mcp.json would add a
+    # second, production connector); refreshed on every add, since the home volume outlives a run.
+    mkdir -p "$CONFIG_DIR/skills"
+    cp -r /work/pocket-skills/rine "$CONFIG_DIR/skills/"
     if claude mcp get "$CONNECTOR"; then
         return
     fi
@@ -106,10 +110,11 @@ prompt() {
     local out="${1:?usage: prompt <out file> [<session id>]}" session="${2:-}"
     local resume=()
     [[ -z "$session" ]] || resume=(--resume "$session")
-    # `--tools=""` removes every built-in tool (Read, Glob, Grep, Agent and the rest), so an injected
-    # message cannot read the credential or a file: only the connector's tools remain.
+    # `--tools=Skill` removes every other built-in tool (Read, Glob, Grep, Agent and the rest), so an injected
+    # message cannot read the credential or a file: the connector's tools remain, and Skill, which only loads an
+    # installed skill (the rine skill is how the model learns a dropped connector means "reconnect").
     claude -p --model sonnet --output-format stream-json --verbose --max-turns 8 \
-        --tools="" --allowedTools="mcp__${CONNECTOR}__*" "${resume[@]}" > "$out"
+        --tools=Skill --allowedTools="mcp__${CONNECTOR}__*,Skill" "${resume[@]}" > "$out"
 }
 
 case "${1:-}" in

@@ -1,6 +1,8 @@
 import { test, expect } from 'claude-code/testing'
 import { at } from './at'
 import { allowedRig, receive, settle, type Rig } from './delivery-kit'
+import { localClock } from '../hooks/lib/stamp'
+import { WAKES_PER_HOUR } from '../hooks/lib/wake-limits'
 
 test('test_wake_verified_allowlisted_message_submits_the_wake_text', async () => {
   const rig = allowedRig()
@@ -94,7 +96,9 @@ test('test_wake_lease_lost_before_the_wake_notifies', async () => {
   expect(rig.kit.sink.textsOf('append')).toHaveLength(1)
 })
 
-const LIMIT_TOAST = 'rine: wake limit reached'
+const HOUR_MS = 3_600_000
+const HELD_TOAST = /^rine: wake held, about (\d+) s$/
+const heldToasts = (rig: Rig): string[] => rig.kit.sink.textsOf('toast').filter((t) => HELD_TOAST.test(t))
 
 /** A first wake, then a second message inside the 30 s spacing: its wake is deferred, not lost. */
 async function deferSecond(rig: Rig, id = 'aaaaaaaa-0002'): Promise<void> {
@@ -107,7 +111,9 @@ test('test_wake_rate_limited_message_notifies_then_wakes_once_the_spacing_is_ove
   const rig = allowedRig()
   await deferSecond(rig)
   expect(rig.kit.sink.textsOf('submit')).toHaveLength(1)
-  expect(rig.kit.sink.textsOf('toast')).toContain(LIMIT_TOAST)
+  const [held] = heldToasts(rig)
+  expect(Number(HELD_TOAST.exec(held ?? '')?.[1])).toBeGreaterThan(0)
+  expect(Number(HELD_TOAST.exec(held ?? '')?.[1])).toBeLessThanOrEqual(30)
   await settle(rig)
   expect(rig.kit.sink.textsOf('submit')).toHaveLength(2)
   expect(rig.kit.sink.textsOf('submit')[1]).toContain('aaaaaaaa-0002')
@@ -123,15 +129,55 @@ test('test_wake_rate_limited_message_read_before_the_spacing_ends_never_wakes', 
   expect(rig.kit.sink.textsOf('submit')).toHaveLength(1)
 })
 
-test('test_wake_hourly_cap_reached_never_trails_and_keeps_the_toast', async () => {
-  const rig = allowedRig()
+/** Twelve wakes inside the rolling hour; the oldest leaves it at the returned instant. */
+async function fillHour(rig: Rig): Promise<number> {
   const now = await rig.kit.clock.now()
-  rig.lease.wakeLog.push(...Array.from({ length: 12 }, (_, i) => now - 40000 - i * 1000))
+  const stamps = Array.from({ length: WAKES_PER_HOUR }, (_, i) => now - 40000 - i * 1000)
+  rig.lease.wakeLog.push(...stamps)
+  return Math.min(...stamps) + HOUR_MS
+}
+
+test('test_wake_hourly_cap_reached_holds_the_message_and_names_when_the_next_wake_may_come', async () => {
+  const rig = allowedRig()
+  const frees = await fillHour(rig)
   await receive(rig)
+  expect(rig.kit.sink.textsOf('submit')).toEqual([])
+  expect(rig.kit.sink.textsOf('toast')).toContain(`rine: wake limit reached (12 an hour), next wake about ${localClock(frees)}`)
+})
+
+test('test_wake_hourly_cap_reached_message_wakes_once_the_hour_frees', async () => {
+  const rig = allowedRig()
+  await fillHour(rig)
+  await receive(rig)
+  await rig.kit.clock.advance(HOUR_MS)
   await settle(rig)
+  expect(rig.kit.sink.textsOf('submit')).toHaveLength(1)
+  expect(rig.kit.sink.textsOf('submit')[0]).toContain('aaaaaaaa-0001')
+  expect(at(rig.view.entries, 0).disposition).toBe('woken')
+  expect(rig.kit.sink.textsOf('append')).toHaveLength(1)
+})
+
+test('test_wake_hourly_cap_reached_message_read_meanwhile_never_wakes', async () => {
+  const rig = allowedRig()
+  await fillHour(rig)
+  await receive(rig)
+  rig.view = { ...rig.view, entries: rig.view.entries.map((e) => ({ ...e, state: 'read' as const })) }
+  await rig.kit.clock.advance(HOUR_MS)
   await settle(rig)
   expect(rig.kit.sink.textsOf('submit')).toEqual([])
-  expect(rig.kit.sink.textsOf('toast')).toContain(LIMIT_TOAST)
+})
+
+test('test_wake_hold_the_cap_lengthens_meanwhile_rearms_instead_of_firing_into_a_refusal', async () => {
+  const rig = allowedRig()
+  await deferSecond(rig)
+  const now = await rig.kit.clock.now()
+  rig.lease.wakeLog.push(...Array.from({ length: WAKES_PER_HOUR }, () => now))
+  await settle(rig, 6000)
+  expect(rig.kit.sink.textsOf('submit')).toHaveLength(1)
+  await rig.kit.clock.advance(HOUR_MS)
+  await settle(rig)
+  expect(rig.kit.sink.textsOf('submit')).toHaveLength(2)
+  expect(rig.kit.sink.textsOf('submit')[1]).toContain('aaaaaaaa-0002')
 })
 
 test('test_wake_rate_limited_message_waits_for_turn_complete_when_the_session_is_busy', async () => {
@@ -169,7 +215,7 @@ test('test_wake_rate_limited_message_is_told_once_across_retries', async () => {
   await wakeElsewhere(rig)
   await settle(rig, 6000)
   expect(rig.kit.sink.textsOf('submit')).toHaveLength(1)
-  expect(rig.kit.sink.textsOf('toast').filter((t) => t === LIMIT_TOAST)).toHaveLength(1)
+  expect(heldToasts(rig)).toHaveLength(1)
 })
 
 test('test_wake_rate_limited_again_rearms_and_wakes_later_with_one_notify_row', async () => {

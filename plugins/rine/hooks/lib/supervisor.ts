@@ -119,7 +119,7 @@ export function createSupervisor(
       settle(r)
     }
     const phase = stream.phase
-    if (phase === 'connecting' || phase === 'live' || phase === 'stale') {
+    if (phase === 'connecting' || phase === 'backoff' || phase === 'live' || phase === 'stale') {
       const verdict = checkHealth({ ...health, phase })
       if (verdict === 'kill') r.kill()
       else if (verdict === 'stale') markStale(r)

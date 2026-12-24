@@ -2,7 +2,7 @@ import { isStillWakeable, type Candidate } from './delivery-check'
 import type { DeliveryStore } from './delivery-core'
 import type { Lease } from './lease'
 import type { Ports } from './ports'
-import { isHourlyCapReached, spacingWaitMs } from './wake-limits'
+import { wakeHold, type WakeHold } from './wake-limits'
 
 export type TrailingDeps = {
   log: (text: string) => void
@@ -16,18 +16,29 @@ export type TrailingDeps = {
 }
 
 export type Trailing = {
-  /** Holds a candidate the 30 s spacing refused until the spacing is over; the hourly cap holds nothing. */
-  defer: (candidate: Candidate) => Promise<void>
+  /** Holds a candidate the 30 s spacing or the hourly cap refused until the hold is over; answers the hold (null when it ended meanwhile). */
+  defer: (candidate: Candidate) => Promise<WakeHold | null>
 }
 
-/** One trailing wake: the candidates the spacing refused try again together once it is over. */
+/** One trailing wake: the candidates the spacing or the cap refused try again together once the hold is over. */
 export function createTrailing(deps: TrailingDeps): Trailing {
   const { ports, store, lease } = deps
   const deferred = new Map<string, Candidate>()
   let isArmed = false
 
+  const arm = (waitMs: number): void => {
+    if (isArmed) return
+    isArmed = true
+    void ports.clock.sleep(Math.max(1, waitMs)).then(release).catch(() => {
+      isArmed = false
+      deps.log('rine: trailing wake failed')
+    })
+  }
+
   const release = async (): Promise<void> => {
     isArmed = false
+    const hold = wakeHold(lease.wakes(), await ports.clock.now())
+    if (hold !== null) return arm(hold.waitMs)
     const batch = [...deferred.values()]
     deferred.clear()
     const wakeable: Candidate[] = []
@@ -40,16 +51,10 @@ export function createTrailing(deps: TrailingDeps): Trailing {
 
   return {
     defer: async (candidate) => {
-      const now = await ports.clock.now()
-      const wakes = lease.wakes()
-      if (isHourlyCapReached(wakes, now)) return
+      const hold = wakeHold(lease.wakes(), await ports.clock.now())
       deferred.set(candidate.entry.id, candidate)
-      if (isArmed) return
-      isArmed = true
-      void ports.clock.sleep(spacingWaitMs(wakes, now)).then(release).catch(() => {
-        isArmed = false
-        deps.log('rine: trailing wake failed')
-      })
+      arm(hold?.waitMs ?? 0)
+      return hold
     }
   }
 }

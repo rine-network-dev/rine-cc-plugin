@@ -2,11 +2,11 @@ import { test, expect } from 'claude-code/testing'
 import { checkToolCall, DENY_ORG_VIEW, type GuardEnv } from '../hooks/lib/guard'
 import type { RealPath } from '../hooks/lib/guard-paths'
 
-const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
+const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 const real: RealPath = async (path) => path
 const verdictOf = (command: string) => checkToolCall(real, ENV, { tool: 'Bash', command })
 
-/** Command lines that run `rine tui` with the CLI word leading a command: the plain spelling, which is all the check reads. */
+/** Command lines that run `rine tui` with the CLI word leading a command: the plain spelling and the `env`, `sudo`, `npx` and `node` wrappers, which is all the check reads. */
 const RUNS_THE_ORG_VIEW = [
   'rine tui',
   'rine tui --feed',
@@ -30,10 +30,13 @@ const RUNS_THE_ORG_VIEW = [
   'rine tui --feed 2>&1 >/dev/null',
   'cat <<EOF\nhello\nEOF\nrine tui',
   'rine.cmd tui',
+  'env rine tui --feed',
+  'A=1 sudo -u bob rine tui',
+  'npx -y @rine-network/cli tui',
   'C:/tools/rine.exe tui --feed'
 ]
 
-/** Command lines that mention the words, run another rine command or run it through a wrapper the check does not read. */
+/** Command lines that mention the words, run another rine command or run it through a shell wrapper the check does not read. */
 const DOES_NOT_RUN_THE_ORG_VIEW = [
   'rine inbox --json',
   'rine --profile work stream',
@@ -41,6 +44,7 @@ const DOES_NOT_RUN_THE_ORG_VIEW = [
   'rine tuition',
   'rine --profile tui inbox',
   'npx @rine-network/cli whoami',
+  'sudo rine inbox',
   'node dist/main.js org status',
   'git status',
   'git commit -m "docs: rine tui"',

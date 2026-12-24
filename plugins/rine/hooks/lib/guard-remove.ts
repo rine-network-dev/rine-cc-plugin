@@ -1,7 +1,8 @@
 import { isGlob } from './guard-glob'
+import { abbreviations, operandsOf, parseOptions, valuesOf, type Grammar } from './shell-options'
 
-/** One word of a command as typed, and the path it names: `undefined` for a relative word when the session folder is unknown. */
-export type Word = { raw: string; path: string | undefined }
+/** One word of a command as typed, and the paths it may name (see `wordPlacer`): none for a relative word when no folder is known. */
+export type Word = { raw: string; paths: readonly string[] }
 
 /** What a remover reaches: the paths it is given. `names` bounds a `find` to the entries whose name fits one of them; undefined means any name. */
 export type Removal = { paths: string[]; names: string[] | undefined }
@@ -12,20 +13,23 @@ const REMOVER = /^(?:.*\/)?(?:rm|rmdir|unlink|mv|shred|truncate)$/
 /** `mv` names its destination last; moving into a folder removes nothing there. */
 const MOVER = /^(?:.*\/)?mv$/
 /**
- * `mv -t DIR`, `-vtDIR` and `--target-directory DIR` name the destination up front, so every other operand is a source. A cluster stops at `S`,
- * which takes the rest as its backup suffix (`-St` is suffix `t`).
+ * The options of `mv` (and `cp`, `ln`) that take a value: `-S SUFFIX`, and `-t DIR` / `--target-directory DIR`, which name the destination up front,
+ * so every operand is a source. A cluster stops at the first of them (`-St` is suffix `t`); `--target` and `--su` are the long names shortened.
  */
-const TARGET_FLAG = /^-[A-RT-Za-z]*t|^--t/
-/** The destination is the next word unless it is attached to the flag. */
-const TARGET_NEXT = /^-[A-RT-Za-z]*t$|^--[^=]*$/
+export const MOVE_OPTIONS: Grammar = {
+  short: 'St',
+  long: new Set(['--suffix', '--target-directory']),
+  aliases: { ...abbreviations('--target-directory', '--t'), ...abbreviations('--suffix', '--su') }
+}
+export const TARGET_OPTIONS = ['-t', '--target-directory']
 const FIND_OPTION = /^-[HLP]$/
 const FIND_NAMES = /^-(?:i?name|i?path|i?wholename)$/
 /** Tests that add names to the match or turn it round, so the name tests alone no longer bound it; after a `,` every entry is judged again. */
 const FIND_WIDENS = /^(?:!|-not|-o|-or|,|-regex|-iregex)$/
 
-const operands = (words: readonly Word[]): Word[] => words.filter((word) => !word.raw.startsWith('-'))
+const operands = (words: readonly Word[]): Word[] => operandsOf(words, (word) => word.raw)
 /** The literal paths of the words; a word with a wildcard names no one path, so it is not read. */
-const pathsOf = (words: readonly Word[]): string[] => words.flatMap((word) => (word.path === undefined || isGlob(word.raw) ? [] : [word.path]))
+const pathsOf = (words: readonly Word[]): string[] => words.flatMap((word) => (isGlob(word.raw) ? [] : word.paths))
 
 const isFindTest = (word: Word): boolean => word.raw === '!' || (word.raw.startsWith('-') && !FIND_OPTION.test(word.raw))
 
@@ -43,10 +47,9 @@ function findRemoval(words: readonly Word[]): Removal | undefined {
 
 /** The operands `mv` moves away: all but the destination. */
 function moved(after: readonly Word[]): Word[] {
-  const flag = after.findIndex((word) => TARGET_FLAG.test(word.raw))
-  if (flag < 0) return operands(after).slice(0, -1)
-  const destination = TARGET_NEXT.test(after[flag]?.raw ?? '') ? flag + 1 : -1
-  return operands(after.filter((_, i) => i !== destination))
+  const parsed = parseOptions(after.map((word) => word.raw), MOVE_OPTIONS)
+  const sources = parsed.operands.map((at) => after[at] as Word)
+  return valuesOf(parsed, ...TARGET_OPTIONS).length > 0 ? sources : sources.slice(0, -1)
 }
 
 /**

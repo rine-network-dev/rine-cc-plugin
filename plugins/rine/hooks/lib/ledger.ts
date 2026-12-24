@@ -1,6 +1,5 @@
 import type { RineDisposition, RineEntry, RineList } from '../../types/index'
 import { isRecord, nullableString } from './narrow'
-import { TOOL_PATTERN } from './refs'
 import type { RineRequest } from './requests'
 
 export const LEDGER_CAP = 500
@@ -155,13 +154,6 @@ export function applyRequests(
   }
   const present = new Set(requests.map((request) => request.id))
   return { entries: next, applied: [...applied, ...fresh.map((request) => request.id)].filter((id) => present.has(id)) }
-}
-
-/** The entry id a successful `rine_read` call marks read, or null for any other tool or input. */
-export function readToolTarget(tool: string, input: Record<string, unknown>): string | null {
-  if (TOOL_PATTERN.exec(tool)?.[1] !== 'rine_read') return null
-  const id = input.message_id
-  return typeof id === 'string' && id !== '' ? id : null
 }
 
 /** A non-owner merges the file and asks for notify rows on what it has not seen since `mirrorSince`. */

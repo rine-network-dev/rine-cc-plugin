@@ -1,7 +1,7 @@
-import type { ClockPort, FsPort, Ports, RunPort, RunResult, Sink, SubmitResult } from '../hooks/lib/ports'
+import type { ClockPort, FsClaimPort, FsPort, Ports, RunPort, RunResult, Sink, SubmitResult } from '../hooks/lib/ports'
 import { tick } from './tick'
 
-export type MemFs = FsPort & {
+export type MemFs = FsPort & FsClaimPort & {
   files: Map<string, string>
   isWriteFailing: boolean
   injectReads: (path: string, texts: string[]) => void
@@ -77,7 +77,17 @@ function createMemFs(): MemFs {
       if (text === undefined) throw new Error('ENOENT')
       files.set(to, text)
       files.delete(from)
-    }
+    },
+    moveOrDrop: async (from, to) => {
+      if (fs.isWriteFailing) throw new Error('EACCES')
+      const text = files.get(from)
+      if (text === undefined) throw new Error('ENOENT')
+      const isFree = !files.has(to)
+      if (isFree) files.set(to, text)
+      files.delete(from)
+      return isFree
+    },
+    list: async (dir) => [...files.keys()].flatMap((path) => (path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes('/') ? [path.slice(dir.length + 1)] : []))
   }
   return fs
 }

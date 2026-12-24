@@ -16,6 +16,8 @@ export type Live = {
   delivery: Delivery
   writer: LedgerWriter
   trust: TrustPort
+  /** The same store's record of the post-consent file (`lib/post-consent.ts`), kept apart from the lists'. */
+  consentTrust: TrustPort
   /** The owner schedules its debounced ledger write; a session without a writable state folder does not. */
   changed: () => void
 }

@@ -82,6 +82,11 @@ export function displayWidth(s: string): number {
   return width
 }
 
+/** A count with its noun, singular for one: `1 group`, `3 groups`. */
+export function plural(count: number, word: string): string {
+  return count === 1 ? `${count} ${word}` : `${count} ${word}s`
+}
+
 export function safeLine(s: string, maxCells: number): string {
   if (maxCells < 1) return ''
   const text = scrub(clampForScrub(s).text, true).text

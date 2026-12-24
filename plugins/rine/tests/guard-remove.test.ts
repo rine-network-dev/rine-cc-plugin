@@ -3,7 +3,7 @@ import { checkToolCall, DENY_MANAGED, type GuardEnv } from '../hooks/lib/guard'
 import type { RealPath } from '../hooks/lib/guard-paths'
 
 /** A project whose `.rine` is a real folder, so a removal over the project folder reaches managed state. */
-const ENV: GuardEnv = { rineDirs: ['/srv/real/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/srv/real' }
+const ENV: GuardEnv = { rineDirs: ['/srv/real/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/srv/real' }
 const EXISTING = ['/', '/home', '/home/u', '/home/u/.config', '/home/u/.claude', '/home/u/.claude/plugins', '/home/u/.claude/plugins/store', '/tmp', '/srv', '/srv/real', '/srv/real/.rine',
   '/srv/real/.rine/state', '/srv/real/.rine/state/cc']
 const real: RealPath = async (path) => (EXISTING.includes(path) ? path : undefined)

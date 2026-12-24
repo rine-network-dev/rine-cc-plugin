@@ -1,24 +1,16 @@
 import type { RineList, RineListEntry, RineLists } from '../../types/index'
 import { digestHex, readSealed, updateSealed, type Sealed, type Updated } from './envelope'
 import { isRecord } from './narrow'
-import type { Ports } from './ports'
+import type { Ports, TrustPort } from './ports'
 import { agentStatePath } from './refs'
 
+export type { TrustPort }
 export const MAX_ENTRIES = 200
 export const EMPTY_LISTS: RineLists = { allow: [], deny: [] }
 
 const HANDLE = /^#?[a-z0-9._-]+@[a-z0-9.-]+$/
 
 export type ListName = 'allow' | 'deny'
-
-/**
- * The digest of the file as the human last wrote or confirmed it, kept alone so a rollback reads as untrusted.
- * Backed by `$.store`.
- */
-export type TrustPort = {
-  load: () => Promise<readonly string[]>
-  save: (digests: readonly string[]) => Promise<void>
-}
 
 type FileIo = Pick<Ports, 'fs' | 'clock'>
 export type ListsView = { lists: RineLists; digest: string | null; isTrusted: boolean }

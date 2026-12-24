@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import { newNonce } from '../hooks/lib/lease'
-import { isWakeAllowed, WAKES_PER_HOUR, WAKE_SPACING_MS } from '../hooks/lib/wake-limits'
+import { capWaitMs, isWakeAllowed, wakeHold, WAKES_PER_HOUR, WAKE_SPACING_MS } from '../hooks/lib/wake-limits'
 import { createKit } from './kit'
 import { actor, LEASE_PATH as PATH, put } from './lease-kit'
 
@@ -66,6 +66,22 @@ test('test_isWakeAllowed_spacingAndHourlyCap', () => {
   const full = Array.from({ length: WAKES_PER_HOUR }, (_, i) => now - 60_000 - i * 60_000)
   expect(isWakeAllowed(full, now)).toBe(false)
   expect(isWakeAllowed(full.slice(1), now)).toBe(true)
+})
+
+test('test_wakeHold_spacing_namesTheWaitAndTheInstant', () => {
+  const now = 100_000_000
+  expect(wakeHold([], now)).toBeNull()
+  expect(wakeHold([now - 12_000], now)).toEqual({ kind: 'spacing', waitMs: 18_000, at: now + 18_000 })
+})
+
+test('test_wakeHold_hourlyCap_waitsUntilTheOldestStampLeavesTheHour', () => {
+  const now = 100_000_000
+  const full = Array.from({ length: WAKES_PER_HOUR }, (_, i) => now - 60_000 - i * 60_000)
+  const oldest = now - 60_000 - (WAKES_PER_HOUR - 1) * 60_000
+  expect(capWaitMs(full, now)).toBe(oldest + 3_600_000 - now)
+  expect(wakeHold(full, now)).toEqual({ kind: 'cap', waitMs: oldest + 3_600_000 - now, at: oldest + 3_600_000 })
+  expect(capWaitMs([...full, now - 100_000], now)).toBe(full[WAKES_PER_HOUR - 2] + 3_600_000 - now)
+  expect(capWaitMs(full.slice(1), now)).toBe(0)
 })
 
 test('test_newNonce_isThirtyTwoHexAndVaries', () => {

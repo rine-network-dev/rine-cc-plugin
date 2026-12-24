@@ -24,6 +24,24 @@ export async function placeAll(realPath: RealPath, paths: readonly string[]): Pr
   return lands
 }
 
+/** Where each remover's (or each write-into's) paths land, its name bound kept. */
+export const placeEach = (realPath: RealPath, entries: readonly Removal[]): Promise<PlacedRemoval[]> =>
+  Promise.all(entries.map(async ({ paths, names }) => ({ lands: await placeAll(realPath, paths), names })))
+
+/**
+ * Whether a write into a folder reaches a rine root: the folder is in one, or holds one and a name it writes could be the next folder on the way
+ * down (`cp -r rine ~/.config/`, `tar -x -C ~/.config`); a write of names the line does not spell could be any of them.
+ */
+export const writesInto = (intos: readonly PlacedRemoval[], roots: readonly string[]): boolean =>
+  intos.some(({ lands, names }) =>
+    lands.some((folder) =>
+      roots.some((root) => {
+        const next = segmentsOf(root)[segmentsOf(folder).length]
+        return isUnder(folder, root) || (isUnder(root, folder) && (names === undefined || names.some((name) => nameFits(name, next ?? '', false))))
+      })
+    )
+  )
+
 /** A Glob pattern as it lands: a plain path by its place, a pattern by the folders and names it spells out below its first wildcard. */
 export async function placePattern(realPath: RealPath, pattern: string): Promise<Placed> {
   if (!isGlob(pattern)) return { lands: await placeAll(realPath, [pattern]), globs: [] }

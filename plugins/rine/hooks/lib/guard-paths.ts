@@ -41,6 +41,45 @@ export async function placed(realPath: RealPath, path: string): Promise<string |
   return undefined
 }
 
+/** What a symbolic link says, or undefined when the path is not a symbolic link (`readlink`, with the file system's own error read as no link). */
+export type ReadLink = (path: string) => Promise<string | undefined>
+
+const MAX_LINK_HOPS = 40
+
+/** Whether a link's text steps up (`..`) from a name that may itself be a link: folding it away by name could land elsewhere than the system does. */
+function climbsFromAName(link: string): boolean {
+  let hasName = false
+  for (const name of link.split('/')) {
+    if (name === '..' && hasName) return true
+    if (name !== '' && name !== '.' && name !== '..') hasName = true
+  }
+  return false
+}
+
+/**
+ * `realPath` that also follows a dangling symbolic link to where a write through it lands: `realPath` alone loses a link whose target does not
+ * exist yet, and a tool that creates the file creates the target. The target is read from the link's real folder and placed in turn. More than
+ * `MAX_LINK_HOPS` links, a target that cannot be placed and one that climbs with `..` from a name the guard has not resolved cannot be told, so
+ * it rejects (the caller's `.catch` denies).
+ */
+export function followDangling(realPath: RealPath, readLink: ReadLink): RealPath {
+  const refuse = (): never => {
+    throw new Error('rine: cannot follow that symbolic link')
+  }
+  const through =
+    (hops: number): RealPath =>
+    async (path) => {
+      const real = await realPath(path)
+      if (real !== undefined) return real
+      const link = await readLink(path)
+      if (link === undefined) return undefined
+      if (hops <= 0 || climbsFromAName(link)) return refuse()
+      const folder = link.startsWith('/') ? '' : ((await realPath(path.slice(0, Math.max(lastSeparator(path), 1)))) ?? refuse())
+      return (await placed(through(hops - 1), foldPath(`${folder}/${link}`))) ?? refuse()
+    }
+  return through(MAX_LINK_HOPS)
+}
+
 /** Case-folded: on a case-insensitive filesystem `realPath` keeps the spelling of a case alias. Every path is under `/`. */
 export function isUnder(path: string, root: string): boolean {
   const [here, top] = [path.toLowerCase(), root.toLowerCase().replace(/\/$/, '')]

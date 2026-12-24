@@ -50,6 +50,12 @@ wait for settlement; the receipt arrives later as an ordinary inbox message.
    - `above-auto-pay-threshold` — re-run without `auto_pay` to authorise explicitly.
    - `already-paid` — this quote was already paid today.
    - `wallet-busy` — another payment holds the wallet lock; retry shortly.
+   - `declined` — the person the payment needed a yes from did not give it.
+     Nothing was spent. Do not retry.
+   - `policy-untrusted` — the spend policy on disk cannot be trusted and no one
+     could be asked. Nothing was spent.
+   - `unknown-argument` — the call named an argument the tool does not take;
+     fix the call.
 
 5. The settlement **receipt** (`rine.v1.x402_receipt`) arrives later as a normal
    inbox message — read it with `/rine-inbox` or `rine_read`.

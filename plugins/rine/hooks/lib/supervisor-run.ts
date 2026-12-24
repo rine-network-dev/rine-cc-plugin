@@ -81,9 +81,14 @@ export function stepFrame(run: Run, frame: Frame, phase: RinePhase, now: number,
       run.isConnected = false
       run.isCatchUp = false
       run.settleAt = null
-      if (phase !== 'connecting' && phase !== 'stale') {
-        run.connectingSince = now
-        patch.phase = 'connecting'
+      // The connecting timeout runs from the moment the run stopped being live, across the CLI's own retries.
+      if (phase !== 'connecting' && phase !== 'backoff' && phase !== 'stale') run.connectingSince = now
+      // The CLI waits out its own backoff before the next attempt: say so, rather than "connecting" for the whole wait.
+      // A stale run stays stale: the status already says how long the server has been silent.
+      if (phase !== 'stale') {
+        const wait = frame.state === 'reconnecting' ? frame.backoffMs : null
+        patch.phase = wait === null ? 'connecting' : 'backoff'
+        patch.nextRetryAt = wait === null ? null : now + wait
       }
     } else if (frame.state === 'connected') {
       run.isConnected = true

@@ -8,9 +8,9 @@ import { hasLegacyPause, isMuted } from '../lib/prefs'
 import { createSupervisor } from '../lib/supervisor'
 import { UNTRUSTED_TOAST, type Core, type Live } from './core'
 
-/** The trust record is keyed by agent and by the folder's real path, outside every project tree. */
-async function trustFor(core: Core, agentId: string, dir: string): Promise<TrustPort> {
-  const key = `lists-trust:${agentId}:${(await core.host.realPath(dir)) ?? dir}`
+/** A trust record is keyed by agent and by the folder's real path, outside every project tree; each sealed file the person approves has its own. */
+async function trustFor(core: Core, kind: 'lists-trust' | 'post-consent-trust', agentId: string, dir: string): Promise<TrustPort> {
+  const key = `${kind}:${agentId}:${(await core.host.realPath(dir)) ?? dir}`
   return { load: () => core.host.loadDigests(key), save: (digests) => core.host.saveDigests(key, digests) }
 }
 
@@ -18,7 +18,8 @@ async function trustFor(core: Core, agentId: string, dir: string): Promise<Trust
 export async function buildLive(core: Core, identity: RineIdentity, agentId: string, cwd: string): Promise<Live> {
   const { host, ports, mem } = core
   const dir = identity.configDir
-  const trust = await trustFor(core, agentId, dir)
+  const trust = await trustFor(core, 'lists-trust', agentId, dir)
+  const consentTrust = await trustFor(core, 'post-consent-trust', agentId, dir)
   const before = mem.get()
   const [lists, ledger, isLegacyPaused] = await Promise.all([
     readLists(ports, trust, dir, agentId),
@@ -83,5 +84,5 @@ export async function buildLive(core: Core, identity: RineIdentity, agentId: str
     },
     dir
   )
-  return { rineDir: dir, agentId, lease, supervisor, delivery, writer, trust, changed }
+  return { rineDir: dir, agentId, lease, supervisor, delivery, writer, trust, consentTrust, changed }
 }

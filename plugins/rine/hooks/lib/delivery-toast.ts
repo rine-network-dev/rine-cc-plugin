@@ -3,8 +3,10 @@ import type { Say } from './delivery-core'
 import type { ClockPort, Sink } from './ports'
 import { noticeText, shortType } from './model-text'
 import type { Downgrade } from './router'
-import { safeLine } from './sanitize'
+import { plural, safeLine } from './sanitize'
 import { fittedHandle } from './shown-handle'
+import { localClock } from './stamp'
+import { WAKES_PER_HOUR, type WakeHold } from './wake-limits'
 
 export const BATCH_WINDOW_MS = 3000
 export const TOAST_CELLS = 80
@@ -19,10 +21,6 @@ export function arrivalToast(entry: RineEntry, suffix: string | null): string {
   return safeLine(parts.join(' · '), TOAST_CELLS)
 }
 
-function plural(count: number, word: string): string {
-  return count === 1 ? `${count} ${word}` : `${count} ${word}s`
-}
-
 export function batchToast(count: number, senders: number): string {
   return `rine: ${count} more from ${plural(senders, 'sender')}`
 }
@@ -31,10 +29,16 @@ function batchNotice(count: number, senders: number): string {
   return `rine: ${plural(count, 'new message')} from ${plural(senders, 'sender')}`
 }
 
+function holdToast(hold: WakeHold | null): string | null {
+  if (hold === null) return null
+  if (hold.kind === 'spacing') return `rine: wake held, about ${Math.ceil(hold.waitMs / 1000)} s`
+  return `rine: wake limit reached (${WAKES_PER_HOUR} an hour), next wake about ${localClock(hold.at)}`
+}
+
 /** The toast a failed wake gate shows in place of the arrival toast, or null when the plain arrival toast stands. */
-export function downgradeToast(reason: Downgrade, entry: RineEntry): string | null {
+export function downgradeToast(reason: Downgrade, entry: RineEntry, hold: WakeHold | null): string | null {
   if (reason === 'unverified') return arrivalToast(entry, SUFFIX.unverified)
-  if (reason === 'rate-limit') return 'rine: wake limit reached'
+  if (reason === 'rate-limit') return holdToast(hold)
   if (reason === 'lists-untrusted') return 'rine: lists changed outside /rine'
   if (reason === 'bypass') return 'rine: not woken: permissions bypassed'
   if (reason === 'mode-unknown') return 'rine: not woken until you type a prompt'

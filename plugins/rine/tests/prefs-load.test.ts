@@ -40,7 +40,8 @@ test('test_askAdmin_unregisteredSession_asksWhenThePrefIsOn', async ($, on) => {
   expect(await isAsked($, world, bash('rine org freeze'))).toBe(true)
 })
 
-test('test_askAdmin_liveSession_prefDeletedOrForgedByTheModel_keepsAsking', async ($, on) => {
+// Three mock-clock tick sweeps and several `rine` calls: about 4 s at load 50, past 5 s beside a full ci.sh, so it gets a longer budget.
+test('test_askAdmin_liveSession_prefDeletedOrForgedByTheModel_keepsAsking', { timeoutMs: 15_000 }, async ($, on) => {
   const world = newWorld(on)
   await start($, world)
   await goLive(world)

@@ -11,7 +11,7 @@ import {
 } from '../hooks/lib/guard'
 import { placed, type RealPath } from '../hooks/lib/guard-paths'
 
-const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
+const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 const EXISTING = ['/', '/home', '/home/u', '/home/u/proj', '/home/u/proj/.rine', '/home/u/proj/.rine/state/cc',
   '/home/u/proj/.rine/state/cc/lists.json', '/home/u/.claude', '/home/u/.claude/plugins/store', '/home/u/work']
 
@@ -38,7 +38,7 @@ test('test_checkToolCall_newFileUnderStateDir_isDenied', async () => {
 test('test_checkToolCall_pluginStore_isDeniedForConfigDirAndHomeFallback', async () => {
   const path = '/home/u/.claude/plugins/store/rine/data.json'
   expect(await checkToolCall(fakeReal(), ENV, write(path, 'Edit'))).toEqual({ deny: DENY_MANAGED })
-  const fallback = { ...ENV, claudeConfigDir: undefined }
+  const fallback = { ...ENV, hostConfigDir: undefined }
   expect(await checkToolCall(fakeReal(), fallback, write(path, 'MultiEdit'))).toEqual({ deny: DENY_MANAGED })
 })
 
@@ -66,7 +66,7 @@ test('test_checkToolCall_missingOrNonStringPath_isDenied', async () => {
 test('test_checkToolCall_outsidePath_passes_includingNewNestedDirs', async () => {
   expect(await checkToolCall(fakeReal(), ENV, write('/home/u/work/a.ts'))).toBeNull()
   expect(await checkToolCall(fakeReal(), ENV, write('/home/u/work/new/dir/b.ts'))).toBeNull()
-  expect(await checkToolCall(fakeReal(), ENV, write('/home/u/proj/.rine/state/other.json'))).toBeNull()
+  expect(await checkToolCall(fakeReal(), ENV, write('/home/u/proj/.rine-other/state/other.json'))).toBeNull()
 })
 
 test('test_checkToolCall_notebookEdit_readsNotebookPath', async () => {

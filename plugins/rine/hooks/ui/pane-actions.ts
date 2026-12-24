@@ -2,6 +2,7 @@ import type { RineEntry, RineListEntry, RineLists, RinePrefs } from '../../types
 import type { HandOffResult } from '../lib/delivery-wake'
 import { addEntry, parseHandle, removeEntry, type ListName } from '../lib/lists'
 import { safeLine } from '../lib/sanitize'
+import type { ConsentSpec } from '../lib/post-grant'
 import { muteDeadline, withAskOnAdmin, withMotion, withMute, withPreview, type MuteSpec } from '../lib/prefs'
 
 /** `untrusted`: saved, but the lists changed outside /rine, so only Confirm lets an allow entry wake Claude. */
@@ -19,6 +20,8 @@ export type UiEnv = {
   hasLegacyPause: () => Promise<boolean>
   reconnect: () => Promise<void>
   takeover: () => Promise<boolean>
+  /** Writes the group-post consent the person chose and answers the line to show them. */
+  grantPostConsent: (spec: ConsentSpec) => Promise<string>
 }
 
 /** Every action answers the line to show the person, or null when nothing needs saying. */
@@ -36,6 +39,7 @@ export type Actions = {
   confirm: () => Promise<string>
   reconnect: () => Promise<string>
   takeover: () => Promise<string>
+  postConsent: (spec: ConsentSpec) => Promise<string>
 }
 
 export const INBOX_PANE = { id: 'rine-inbox', title: 'rine', focus: true } as const
@@ -133,6 +137,7 @@ export function createActions(env: UiEnv): Actions {
     },
     async takeover() {
       return reach(await env.takeover(), 'this session now owns the inbox')
-    }
+    },
+    postConsent: (spec) => env.grantPostConsent(spec)
   }
 }

@@ -10,22 +10,47 @@ readonly RE_STATUS_LIVE='rine ● alice'
 readonly RE_NOT_WOKEN='not woken until you type a prompt'
 readonly RE_BAND='◆ rine +[0-9]+ new — [^/]'
 readonly RE_NOTIFY='rine notification from the rine plugin, not the user'
-readonly RE_WAKE='rine wake: started by the rine plugin'
+# A plugin-started turn leaves three transcript lines (queue-operation, user, last-prompt), the last one late;
+# counting lines would count one turn up to three times, so the turn regexes match only its one user record.
+readonly RE_USER_TURN='"type":"user",.*'
+readonly RE_WAKE="${RE_USER_TURN}rine wake: started by the rine plugin"
 readonly RE_TAMPERED='tampered'
 readonly RE_TAIL='◆ rine [0-9]+ new — /rine to open'
 
-# wait_lists HANDLE WANT SECS — poll lists.json until the handle's line count reaches WANT
-# (1 for "present", 0 for "absent"); 0 on success, 1 at the deadline.
+# agent_state_path FILE — print the rig agent's state FILE (lists.json, ledger.json, lease.json). The plugin keeps
+# them per agent, at $STATE/agents/<agentId>/FILE (hooks/lib/refs.ts agentStatePath); the rig has one agent, so
+# the single agents/* dir is it. Prints nothing and returns 1 while no agent dir exists yet, and
+# returns 2 with a message on stderr when several do (a stale second agent would be read silently).
+agent_state_path() {
+    local dirs count
+    dirs="$(cx find "$STATE/agents" -mindepth 1 -maxdepth 1 -type d 2>/dev/null)"
+    count="$(printf '%s' "$dirs" | grep -c .)"
+    if [ "$count" -gt 1 ]; then
+        echo "e2e: $count agent state dirs under $STATE/agents, expected exactly one: $dirs" >&2
+        return 2
+    fi
+    [ "$count" -eq 1 ] || return 1
+    printf '%s/%s\n' "$dirs" "$1"
+}
+
+# wait_lists HANDLE WANT SECS — poll the agent's lists.json until the handle's line count reaches
+# WANT (1 for "present", 0 for "absent"); 0 on success, 1 at the deadline or when no single agent
+# state dir can be found (the cause is printed on stderr).
 wait_lists() {
-    local handle="$1" want="$2" secs="$3" deadline n
+    local handle="$1" want="$2" secs="$3" deadline n file rc
     deadline=$(( $(date +%s) + secs ))
     while :; do
-        n="$(cx grep -c "$handle" "$STATE/lists.json" 2>/dev/null)"
-        n="${n:-0}"
-        if [ "$want" = 0 ]; then
-            [ "$n" -eq 0 ] && return 0
-        else
-            [ "$n" -ge "$want" ] && return 0
+        file="$(agent_state_path lists.json)"
+        rc=$?
+        [ "$rc" -eq 2 ] && return 1
+        if [ "$rc" -eq 0 ]; then
+            n="$(cx grep -c "$handle" "$file" 2>/dev/null)"
+            n="${n:-0}"
+            if [ "$want" = 0 ]; then
+                [ "$n" -eq 0 ] && return 0
+            else
+                [ "$n" -ge "$want" ] && return 0
+            fi
         fi
         [ "$(date +%s)" -lt "$deadline" ] || return 1
         sleep 0.5

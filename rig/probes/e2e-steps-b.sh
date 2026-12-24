@@ -7,7 +7,7 @@
 # shellcheck disable=SC2154  # globals are assigned by the driver that sources this file
 
 # --- the texts the steps assert (one regex per variable) ------------------------------
-readonly HAND='rine hand-off: the user selected'
+readonly HAND="${RE_USER_TURN}rine hand-off: the user selected"
 readonly STALE='rine ⚠ no signal for'
 readonly BACKOFF='rine ◌ reconnecting in'
 readonly HELD='Held for review'

@@ -107,6 +107,7 @@ run_leg "auth-less · mod-test" "$PROBES/mod-test.sh"
 run_leg "auth-less · mod-headless" "$PROBES/mod-headless.sh"
 run_leg "auth-less · old-cc-load" "$PROBES/old-cc-load.sh"
 run_leg "auth-less · identity" "$PROBES/identity.sh" --authless
+run_leg "auth-less · mcp-live" "$PROBES/mcp-live.sh"
 
 if [ "${CC_RIG_AUTHLESS_ONLY:-0}" = "1" ]; then
     printf -- '--- model-driven set\nSKIPPED: --authless-only requested\n\n'

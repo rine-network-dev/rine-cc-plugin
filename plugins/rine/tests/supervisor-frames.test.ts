@@ -146,3 +146,46 @@ test('test_stale_noServerFrameSinceFirstConnected_goesStaleAfterSeventyFiveSecon
   expect(rig.stream().lastFrameAt).toBeGreaterThanOrEqual(connectedAt)
   expect(rig.stream().lastFrameAt).toBeLessThanOrEqual(connectedAt + TICK)
 })
+
+/** The CLI's answer to a refused connect: it announces the attempt, fails at once and waits out its backoff. */
+const REFUSED = (backoffMs: number): string =>
+  lifecycleLine('connecting') + lifecycleLine('connected') + lifecycleLine('reconnecting', { backoff_ms: backoffMs })
+
+test('test_reconnecting_withCliBackoff_showsBackoffUntilTheNextAttempt', async () => {
+  const rig = await startedRig()
+  const child = at(rig.children, 0)
+  child.write(heartbeatLine())
+  await rig.step(0)
+  expect(rig.stream().phase).toBe('live')
+  const droppedAt = await rig.kit.clock.now()
+  child.write(lifecycleLine('reconnecting', { backoff_ms: 2000 }))
+  await rig.step(0)
+  expect(rig.stream().phase).toBe('backoff')
+  expect(rig.stream().nextRetryAt).toBe(droppedAt + 2000)
+  await rig.step(2000)
+  child.write(lifecycleLine('connecting'))
+  await rig.step(0)
+  expect(rig.stream().phase).toBe('connecting')
+  expect(rig.stream().nextRetryAt).toBeNull()
+  expect(child.isReturned).toBe(false)
+})
+
+test('test_cliBackoffCycles_noServerFrameForNinetySeconds_stillKilled', async () => {
+  const rig = await startedRig()
+  const child = at(rig.children, 0)
+  child.write(heartbeatLine())
+  await rig.step(0)
+  const droppedAt = await rig.kit.clock.now()
+  while ((await rig.kit.clock.now()) - droppedAt + 4000 < TIMING.connectingTimeoutMs) {
+    child.write(REFUSED(4000))
+    await rig.step(4000)
+  }
+  expect(child.isReturned).toBe(false)
+  expect(rig.stream().phase).toBe('backoff')
+  child.write(REFUSED(4000))
+  // One second past the timeout: killed, and the plugin's own first backoff (5 s) has not respawned it yet.
+  await rig.step(droppedAt + TIMING.connectingTimeoutMs + TICK - (await rig.kit.clock.now()))
+  expect(child.isReturned).toBe(true)
+  expect(rig.children).toHaveLength(1)
+  expect(rig.stream().phase).toBe('backoff')
+})

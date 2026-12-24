@@ -11,9 +11,26 @@ export type FsPort = {
   rename: (from: string, to: string) => Promise<void>
 }
 
+/** What the group-post gate needs beyond `FsPort` to set its consent file aside and back (`post-claim.ts`); the CLI's copy of `FsPort` never needs it. */
+export type FsClaimPort = {
+  /** Moves a file to a name nothing holds, never over one: true when moved; when the name is taken the file at `from` is removed and false comes back. Rejects when either step fails. */
+  moveOrDrop: (from: string, to: string) => Promise<boolean>
+  /** The names in a folder; none when it is missing. */
+  list: (dir: string) => Promise<string[]>
+}
+
 export type ClockPort = {
   now: () => Promise<number>
   sleep: (ms: number) => Promise<void>
+}
+
+/**
+ * The digest of a sealed file as the human last wrote or confirmed it, kept alone so a rollback reads as untrusted.
+ * Backed by `$.store`.
+ */
+export type TrustPort = {
+  load: () => Promise<readonly string[]>
+  save: (digests: readonly string[]) => Promise<void>
 }
 
 /** `entered` is the text that reached the model, after any other plugin's `prompt.submit` rewrite. */
@@ -30,7 +47,7 @@ export type Sink = {
 }
 
 export type Ports = {
-  fs: FsPort
+  fs: FsPort & FsClaimPort
   clock: ClockPort
   random: () => number
   run: RunPort
@@ -91,16 +108,33 @@ async function appendRow(b: Backend, type: 'user' | 'system', text: string): Pro
 
 /** The engine's file functions cannot move a file, so the move runs as `node` (the rine CLI needs it too): it makes the folders and renames. */
 const RENAME_SCRIPT = "const fs=require('node:fs');fs.mkdirSync(require('node:path').dirname(process.argv[2]),{recursive:true});fs.renameSync(process.argv[1],process.argv[2])"
+/** A hard link fails on a name that exists, so it never replaces one; the source goes either way. Prints which happened. */
+const MOVE_OR_DROP_SCRIPT =
+  "const fs=require('node:fs');const[,from,to]=process.argv;let isTaken=false;try{fs.linkSync(from,to)}catch(e){if(e.code!=='EEXIST')throw e;isTaken=true}fs.unlinkSync(from);process.stdout.write(isTaken?'dropped':'moved')"
+const LIST_SCRIPT = "const fs=require('node:fs');let names=[];try{names=fs.readdirSync(process.argv[1])}catch(e){if(e.code!=='ENOENT')throw e}process.stdout.write(JSON.stringify(names))"
+
+/** `node -e script ...args`, its output when it exits cleanly; rejects, naming `step`, otherwise. */
+async function runScript(b: Backend, step: string, script: string, ...args: string[]): Promise<string> {
+  const out = await b.run(['node', '-e', script, ...args])
+  if (out.exitCode !== 0) throw new Error(`rine: ${step} failed`)
+  return out.stdout
+}
 
 export function portsFrom(b: Backend): Ports {
   const clock: ClockPort = { now: b.now, sleep: b.sleep }
-  const fs: FsPort = {
+  const fs: Ports['fs'] = {
     read: async (path) => ((await b.exists(path)) ? b.readText(path) : undefined),
     write: b.writeText,
     exists: b.exists,
-    rename: async (from, to) => {
-      const moved = await b.run(['node', '-e', RENAME_SCRIPT, from, to])
-      if (moved.exitCode !== 0) throw new Error('rine: rename failed')
+    rename: async (from, to) => void (await runScript(b, 'rename', RENAME_SCRIPT, from, to)),
+    moveOrDrop: async (from, to) => {
+      const outcome = await runScript(b, 'move back', MOVE_OR_DROP_SCRIPT, from, to)
+      if (outcome !== 'moved' && outcome !== 'dropped') throw new Error('rine: move back failed')
+      return outcome === 'moved'
+    },
+    list: async (dir) => {
+      const names: unknown = JSON.parse(await runScript(b, 'list', LIST_SCRIPT, dir))
+      return Array.isArray(names) ? names.filter((name): name is string => typeof name === 'string') : []
     }
   }
   const sink: Sink = {

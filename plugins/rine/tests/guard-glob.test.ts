@@ -4,7 +4,7 @@ import type { RealPath } from '../hooks/lib/guard-paths'
 
 const STORE = '/home/u/.config/rine-ids'
 const OWNERS = '/home/u/.config/rine-owners'
-const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
+const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 const EXISTING = ['/', '/home', '/home/u', '/home/u/proj', '/home/u/.config', '/home/u/.config/rine', OWNERS, `${OWNERS}/myslug`, STORE, `${STORE}/proj`, `${STORE}/other`,
   '/home/u/proj/src', '/home/u/work', '/home/u/work/.rine', '/home/u/.claude', '/home/u/.claude/plugins', '/home/u/.claude/plugins/store']
 /** The project's `.rine` and a sibling project's both link into the identity store, as bound projects do. */

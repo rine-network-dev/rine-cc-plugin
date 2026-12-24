@@ -14,12 +14,25 @@ export function spacingWaitMs(wakes: readonly number[], now: number): number {
   return Math.max(0, last + WAKE_SPACING_MS - now)
 }
 
-/** True once the rolling hour already holds 12 wakes. */
-export function isHourlyCapReached(wakes: readonly number[], now: number): boolean {
-  return recent(wakes, now).length >= WAKES_PER_HOUR
+/** Milliseconds until the rolling hour holds fewer than 12 wakes again; 0 when the cap blocks nothing. */
+export function capWaitMs(wakes: readonly number[], now: number): number {
+  const inHour = recent(wakes, now).sort((a, b) => a - b)
+  const oldestBlocking = inHour[inHour.length - WAKES_PER_HOUR]
+  return oldestBlocking === undefined ? 0 : oldestBlocking + HOUR_MS - now
+}
+
+/** Why a wake has to wait and until when: the 30 s spacing or the 12-an-hour cap (which also covers the spacing). */
+export type WakeHold = { kind: 'spacing' | 'cap'; waitMs: number; at: number }
+
+/** The hold on the next wake, or null when one may start now. */
+export function wakeHold(wakes: readonly number[], now: number): WakeHold | null {
+  const capWait = capWaitMs(wakes, now)
+  const waitMs = Math.max(capWait, spacingWaitMs(wakes, now))
+  if (waitMs === 0) return null
+  return { kind: capWait > 0 ? 'cap' : 'spacing', waitMs, at: now + waitMs }
 }
 
 /** One wake per 30 s and 12 per rolling hour. */
 export function isWakeAllowed(wakes: readonly number[], now: number): boolean {
-  return spacingWaitMs(wakes, now) === 0 && !isHourlyCapReached(wakes, now)
+  return wakeHold(wakes, now) === null
 }

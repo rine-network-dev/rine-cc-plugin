@@ -13,7 +13,7 @@ const EXISTING = ['/', '/home', '/home/u', '/home/u/proj', '/home/u/proj/src', '
 const LINKS: Readonly<Record<string, string>> = { '/home/u/proj/.rine': `${STORE}/proj`, '/home/u/work/.rine': `${STORE}/other` }
 const real: RealPath = async (path) => LINKS[path] ?? (EXISTING.includes(path) ? path : undefined)
 
-const LINKED: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
+const LINKED: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 /** Where a probe's session works: the linked project, the real-folder project, or `$HOME` itself. */
 export const PROBE_ENVS = {
   link: LINKED,

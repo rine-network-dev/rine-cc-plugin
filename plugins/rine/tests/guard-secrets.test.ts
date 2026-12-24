@@ -6,7 +6,7 @@ import { createKit } from './kit'
 
 const AGENT = '1b4e28ba-2fa1-41d2-883f-0016d3cca427'
 const STORE = '/home/u/.config/rine-ids'
-const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], claudeConfigDir: '/home/u/.claude', home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
+const ENV: GuardEnv = { rineDirs: ['/home/u/proj/.rine'], hostConfigDir: '/home/u/.claude', hostGuarded: ['plugins/store'], home: '/home/u', ownerDir: undefined, ownerHints: [], cwd: '/home/u/proj' }
 const EXISTING = ['/', '/home', '/home/u', '/home/u/proj', '/home/u/proj/.rine', '/home/u/.config', '/home/u/.config/rine',
   STORE, `${STORE}/proj`, `${STORE}/other`, '/home/u/work', '/srv', '/srv/cfg']
 

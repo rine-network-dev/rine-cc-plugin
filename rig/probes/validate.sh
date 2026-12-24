@@ -12,6 +12,8 @@
 #   V7  the mod layout: hooks/hooks.json lists the register.tsx module, plugin.json points at
 #       its types file and carries no hooks key, and the old monitors/ and scripts/ are gone
 #   V8  `plugin validate --json` lists every hook event the mod registers
+#   V9  `claude plugin validate --strict` is green on rine-pocket (the pocket connector's plugin, mounted read-only at
+#       CC_POCKET_SRC by compose.cc.yml): the one Claude manifest linter run over the one plugin Claude Code also installs
 #
 # Records, without asserting (a measured fact about the host tool): `plugin validate` is a
 # MANIFEST linter — it reads no skill and no hooks.json, and does not fail on a SKILL.md whose
@@ -80,6 +82,15 @@ for target_pair in "V3:$PLUGIN_DIR" "V4:$PLUGIN_SRC"; do
     fi
 done
 
+# --- V9 ---------------------------------------------------------------------------------
+POCKET_SRC="${CC_POCKET_SRC:-/work/rine-pocket}"
+out="$(claude plugin validate --strict "$POCKET_SRC" 2>&1)"; rc=$?
+if [ "$rc" -eq 0 ]; then
+    pass "V9 plugin validate --strict $POCKET_SRC → exit 0"
+else
+    fail "V9 plugin validate --strict $POCKET_SRC → exit $rc :: $(printf '%s' "$out" | head -3 | tr '\n' ' ')"
+fi
+
 CONTENTS="$(claude plugin validate --strict --json "$PLUGIN_DIR" 2>/dev/null \
     | python3 -c 'import json,sys
 try:
@@ -88,19 +99,6 @@ except Exception:
     print("<unparseable>"); raise SystemExit
 print(json.dumps(d.get("contents", "<absent>")))' 2>/dev/null || echo '<no --json>')"
 info "plugin validate --json .contents → ${CONTENTS}  (manifest linter only; V6/V7 are the real content checks)"
-
-# One reader for every python heredoc that prints PASS/FAIL rows, so the two loops below
-# cannot drift apart.
-emit_rows() {
-    local kind msg
-    while IFS=$'\t' read -r kind msg; do
-        case "$kind" in
-            PASS) pass "$msg" ;;
-            FAIL) fail "$msg" ;;
-            *)    [ -n "${kind:-}" ] && info "python: ${kind}${msg:+ $msg}" ;;
-        esac
-    done < "$1"
-}
 
 # --- V8 ---------------------------------------------------------------------------------
 # `plugin validate --json` reports the hook events the mod registers in contents[].notes[].

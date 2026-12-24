@@ -13,7 +13,7 @@ SESSION = {
     "MM1": [("hooks/lib/mode.ts", "return found === null ? identity : { ...identity, configDir: found.configDir, source: found.source }", "return identity")],
     "MP7": [("hooks/runtime/prefs-load.ts", "if (read.askOnAdmin && !isRecorded) await", "if (read.askOnAdmin) await")],
     "MA8": [("hooks/lib/admin-ask.ts", "const isMentioned = lines.some((words) => words.some((word) => word.split('=').some(isRineWord)))", "const isMentioned = false")],
-    "MA9": [("hooks/lib/shell-words.ts", "  return unquoted(line)\n    .split(", "  return line\n    .split(")],
+    "MA9": [("hooks/lib/shell-words.ts", "split(isShielding ? read(line, true) : unquoted(line))", "split(line)")],
     "MA10": [("hooks/lib/admin-ask.ts", "if (at < 0 || isVariable(after[0]) || words.includes('xargs')) return ASK_UNREADABLE", "if (at < 0) return ASK_UNREADABLE")],
     "MA11": [("hooks/lib/shell-words.ts", "|^(?:.*\\/)?(?:rine-)?cli\\/dist\\/main\\.js$/", "/")],
     "MA1": [("hooks/runtime/admin-gate.ts", "if (!mem.get().prefs.askOnAdmin) {", "if (false) {")],

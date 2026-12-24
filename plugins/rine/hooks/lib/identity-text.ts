@@ -1,4 +1,5 @@
 import type { RineIdentity } from '../../types/index'
+import { CLAUDE_WORDS, type HostWords } from './host-words'
 import { ConfigSource, IdentityIssue } from './mode'
 import { quoteField, safeLine } from './sanitize'
 
@@ -30,9 +31,9 @@ export function connectedSentence({ handle, source }: IdentityFacts): string {
 }
 
 /** The lines after the connected sentence: the offer of a project agent, and the warning on a copied identity. */
-export function identityLines({ handle, copiedFrom, hasChoice: isChoice }: IdentityFacts): string[] {
+export function identityLines({ handle, copiedFrom, hasChoice: isChoice }: IdentityFacts, words: HostWords = CLAUDE_WORDS): string[] {
   const lines: string[] = []
-  if (isChoice && handle !== null) lines.push(`This session acts as ${safeLine(handle, 64)}; /rine-identity gives a project its own agent.`)
+  if (isChoice && handle !== null) lines.push(`This session acts as ${safeLine(handle, 64)}; ${words.identity} gives a project its own agent.`)
   if (copiedFrom !== null) {
     lines.push(`This identity looks like a copy of ${quoteField(copiedFrom)}. Two running copies of one agent corrupt group state: tell the user before using groups.`)
   }

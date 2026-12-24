@@ -1,5 +1,8 @@
 import { confirmLists, readLists, updateLists } from '../lib/lists'
 import { hasLegacyPause, updatePrefs } from '../lib/prefs'
+import { CLAUDE_WORDS } from '../lib/host-words'
+import { consentPathOf } from '../lib/post-consent'
+import { grantConsent } from '../lib/post-grant'
 import { createReader, loadPreview } from '../lib/preview'
 import type { UiEnv } from '../ui/pane-actions'
 import type { Session } from './session'
@@ -51,7 +54,13 @@ export function createUiEnv(session: Session): UiEnv {
     },
     hasLegacyPause: () => hasLegacyPause(ports, dir()),
     reconnect: async () => session.reconnect(),
-    takeover: session.takeover
+    takeover: session.takeover,
+    grantPostConsent: async (spec) => {
+      const live = session.core.live()
+      if (live === null) return 'rine is not connected yet: try again once the inbox shows.'
+      const where = { anchor: { store: live.consentTrust }, consentPath: consentPathOf(dir(), live.agentId), consentLine: (host.words ?? CLAUDE_WORDS).consentLine }
+      return (await grantConsent({ ports, ...where, rineDir: dir(), agentId: live.agentId }, spec)).text
+    }
   }
 }
 
@@ -72,6 +81,7 @@ export function delegateUi(current: () => UiEnv | null): UiEnv {
     confirmLists: () => ui().confirmLists(),
     hasLegacyPause: () => ui().hasLegacyPause(),
     reconnect: () => ui().reconnect(),
-    takeover: () => ui().takeover()
+    takeover: () => ui().takeover(),
+    grantPostConsent: (spec) => ui().grantPostConsent(spec)
   }
 }

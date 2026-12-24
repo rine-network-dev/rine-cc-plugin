@@ -53,7 +53,7 @@ export function createWaker(deps: WakeDeps): Waker {
   let waiting: Candidate[] = []
   let isDraining = false
   let hasToldUntrusted = false
-  /** Messages already told `wake limit reached`; a trailing retry that downgrades again stays quiet. */
+  /** Messages already told `wake held` or `wake limit reached`; a trailing retry that downgrades again stays quiet. */
   const toldIds = new Set<string>()
   const checker = createChecker(deps)
   /** The text of a wake submitted whose own turn has not started: a turn that completes meanwhile is the person's. */
@@ -68,14 +68,14 @@ export function createWaker(deps: WakeDeps): Waker {
   const downgrade = async (c: Candidate, reason: Downgrade): Promise<void> => {
     if (reason === 'denied' || reason === 'muted' || reason === 'preview') return settleQuietly(deps, c, reason)
     const held = await withRow(c)
+    const hold = reason === 'rate-limit' ? await trailing.defer(held) : null
     if (reason === 'rate-limit') {
-      await trailing.defer(held)
       if (toldIds.has(c.entry.id)) return
       toldIds.add(c.entry.id)
     }
     const isRepeat = reason === 'lists-untrusted' && hasToldUntrusted
     if (reason === 'lists-untrusted') hasToldUntrusted = true
-    deps.say(c.entry, (isRepeat ? null : downgradeToast(reason, c.entry)) ?? arrivalToast(c.entry, null))
+    deps.say(c.entry, (isRepeat ? null : downgradeToast(reason, c.entry, hold)) ?? arrivalToast(c.entry, null))
   }
 
   const fire = async (batch: Candidate[]): Promise<void> => {

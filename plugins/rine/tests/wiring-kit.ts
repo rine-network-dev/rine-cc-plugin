@@ -2,6 +2,7 @@ import type { On } from 'claude-code'
 import { mock, type Engine } from 'claude-code/testing'
 import type { RineEntry } from '../types/index'
 import { heartbeatLine, lifecycleLine, messageLine } from './frame-lines'
+import { groupAnswer, type FakeGroup } from './groups-kit'
 import { tick } from './tick'
 
 export const T0 = 1_700_000_000_000
@@ -46,18 +47,24 @@ export type World = {
   push: (text: string) => void
   /** What `rine --json read <id>` answers; null means exit code 1. */
   readAnswer: { value: string | null }
+  /** What every tool call answers: the engine's `{ result }`, with `text` (the result as the model reads it) or `isError` when a test needs them. */
+  toolAnswer: { value: Record<string, unknown> }
   /** Set to make `prompt.submit` answer `{ drop }`. */
   submitDrop: { reason: string } | null
   /** Set to make every `fs.write` throw. */
   isWriteFailing: boolean
   /** Set to make every `env.get` throw. */
   isEnvFailing: boolean
+  /** Set to make every `rine --json group …` read fail as a server error does (exit 1, no not-found line). */
+  isGroupFailing: boolean
   /** What `rine --json whoami` answers now; a test changes it to model a later registration. */
   whoami: string
   /** What `rine --json catalog` answers; null means exit code 1. */
   catalog: string | null
   /** What the offline `rine --json identity list` answers, which a headless session reads. */
   identities: string
+  /** The groups `rine --json group get|list|members` answers from, by any key a test likes; none by default. */
+  groups: Record<string, FakeGroup>
   isInteractive: boolean
   /** The tool calls that got through the plugin's `classic.PreToolUse` hooks to the engine beneath; an ask ends the chain, so it never lands here. */
   reached: string[]
@@ -96,12 +103,15 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
     runs: [], spawns: [], toasts: [], statuses: [], submits: [], opens: [], logs: [],
     push: () => undefined,
     readAnswer: { value: null },
+    toolAnswer: { value: { result: 'done' } },
     submitDrop: null,
     isWriteFailing: false,
     isEnvFailing: false,
+    isGroupFailing: false,
     whoami: options.whoami ?? JSON.stringify({ principal: `agent:${OWN_ID}`, config_dir: CFG, source: 'env', agent: OWN_HANDLE, agent_id: OWN_ID }),
     catalog: options.catalog === undefined ? CATALOG : options.catalog,
     reached: [],
+    groups: {},
     identities: options.identities ?? '',
     isInteractive: options.isInteractive ?? true
   }
@@ -128,17 +138,20 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
     world.runs.push([...e.argv])
     if (options.isRunFailing) throw new Error('spawn rine ENOENT')
     if (e.argv[0] === 'node' && e.argv[1] === '-e') {
-      const [from, to] = [e.argv[3]!, e.argv[4]!]
+      const [script, from, to] = [e.argv[2]!, e.argv[3]!, e.argv[4]!]
+      const done = (exitCode: number, stdout = '') => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }) as never
+      if (script.includes('readdirSync')) return done(0, JSON.stringify([...files.keys()].filter((path) => path.startsWith(`${from}/`)).map((path) => path.slice(from.length + 1)).filter((name) => !name.includes('/'))))
       const text = files.get(from)
-      const isMoved = text !== undefined && !world.isWriteFailing
-      if (isMoved) {
-        files.set(to, text)
-        files.delete(from)
-      }
-      return { value: { exitCode: isMoved ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
+      if (text === undefined || world.isWriteFailing) return done(1)
+      const isTaken = script.includes('linkSync') && files.has(to)
+      if (!isTaken) files.set(to, text)
+      files.delete(from)
+      return done(0, isTaken ? 'dropped' : 'moved')
     }
-    const out = e.argv.includes('--version') ? '0.25.0\n' : e.argv.includes('whoami') ? world.whoami : e.argv.includes('identity') ? world.identities : e.argv.includes('catalog') ? world.catalog : e.argv.includes('read') ? world.readAnswer.value : ''
-    return { value: { exitCode: out === null ? 1 : 0, stdout: out ?? '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
+    const isGroup = e.argv.includes('group')
+    const out = e.argv.includes('--version') ? '0.25.0\n' : isGroup ? (world.isGroupFailing ? null : groupAnswer(world.groups, e.argv, OWN_ID)) : e.argv.includes('whoami') ? world.whoami : e.argv.includes('identity') ? world.identities : e.argv.includes('catalog') ? world.catalog : e.argv.includes('read') ? world.readAnswer.value : ''
+    const stderr = out !== null || !isGroup ? '' : world.isGroupFailing ? 'Server error (503). Try again later.\n' : `Group not found: ${e.argv.at(-1)}.\n`
+    return { value: { exitCode: out === null ? 1 : 0, stdout: out ?? '', stderr, isStdoutTruncated: false, isStderrTruncated: false } } as never
   })
   const queue: { stream: 'stdout' | 'stderr'; text: string }[] = []
   let wake: (() => void) | null = null
@@ -157,7 +170,7 @@ export function newWorld(on: On, options: WorldOptions = {}): World {
   } as never)
   on('session.start', async () => ({ cwd: '/proj' }) as never)
   on('session.end', async () => ({ sessionId: 'session-1' }) as never)
-  on('tool.call', async () => ({ result: 'done' }) as never)
+  on('tool.call', async () => world.toolAnswer.value as never)
   on('classic.PreToolUse', async (_$, e) => {
     world.reached.push(e.tool)
     return {} as never

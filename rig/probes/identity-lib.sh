@@ -6,7 +6,7 @@
 # admit), a private HOME, and these folders under $IDROOT:
 #   where/    a cwd that is no project           NP/   a project dir with no identity
 #   A/        a git repo bound to project.alpha  B/    bound to bravo (identity new, then bind)
-#   W/        a git worktree of A, bound to wtree
+#   W/        a git worktree of A, bound to wtree  fresh/ unbound; its name is a valid identity name
 # The global agent `glob` lives in $HOME/.config/rine; `rine identity new` needs a name of 2+
 # characters, so the agents are glob, alpha, bravo, wtree and second.
 # shellcheck disable=SC2154  # PROBES is assigned by the driver that sources this file

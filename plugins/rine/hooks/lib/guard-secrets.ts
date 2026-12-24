@@ -18,7 +18,7 @@ export type SecretSet = {
 
 /** The folders below a home that hold the secrets: the default owner dir (the owner store's name begins with it), the global config dir and the identity store. */
 const OWNER_DIR = '.config/rine-owner'
-const GLOBAL_DIR = '.config/rine'
+export const GLOBAL_DIR = '.config/rine'
 const IDENTITY_STORE = '.config/rine-ids'
 /** A project's config dir, which any folder may hold. */
 const PROJECT_DIR_NAME = '.rine'
@@ -47,6 +47,24 @@ const PROJECT_DIR = /\/\.rine$/i
 
 /** The registry of bound project dirs: only `rine identity` commands write it. */
 export const BOUND_DIRS_FILE = /(?<![\w.-])bound-dirs\.json(?![\w.-])/i
+
+/** Codex's group-post consent key, beside the records it signs in the plugin's data folder. */
+export const CONSENT_KEY_FILE = 'rine-post-consent.key'
+const CONSENT_KEY = /(?<![\w.-])rine-post-consent\.key(?![\w.-])/i
+
+/**
+ * The consent key by its name, wherever it sits: named in a path, a Glob pattern, a Grep `glob` or a shell command, or a path that lands on it. A
+ * wildcard that could expand to it is left to the host's guarded folders (Codex keeps it below `plugins`): this set does not know the plugin's data
+ * folder, and a shape for the name anywhere would refuse every wildcard Glob.
+ */
+export const CONSENT_KEY_SECRETS: SecretSet = {
+  names: CONSENT_KEY,
+  isNamedInPaths: true,
+  holds: (where) => where.slice(where.lastIndexOf('/') + 1).toLowerCase() === CONSENT_KEY_FILE,
+  contains: () => false,
+  shapes: [],
+  isSpelled: () => false
+}
 
 export type SecretEnv = {
   home: string | undefined

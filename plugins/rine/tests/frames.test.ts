@@ -123,7 +123,15 @@ test('test_parseFrame_heartbeat_heartbeat', () => {
 
 test('test_parseFrame_lifecycleAllStates_lifecycle', () => {
   for (const state of ['connecting', 'connected', 'reconnecting', 'stopped']) {
-    expect(parseFrame(lifecycleLine(state).trim())).toEqual({ kind: 'lifecycle', state })
+    expect(parseFrame(lifecycleLine(state).trim())).toEqual({ kind: 'lifecycle', state, backoffMs: null })
+  }
+})
+
+test('test_parseFrame_reconnectingWithBackoff_carriesTheWait', () => {
+  const frame = (extra: Record<string, unknown>) => parseFrame(lifecycleLine('reconnecting', extra).trim())
+  expect(frame({ backoff_ms: 2150 })).toEqual({ kind: 'lifecycle', state: 'reconnecting', backoffMs: 2150 })
+  for (const bad of [0, -5, '2000', null]) {
+    expect(frame({ backoff_ms: bad })).toEqual({ kind: 'lifecycle', state: 'reconnecting', backoffMs: null })
   }
 })
 

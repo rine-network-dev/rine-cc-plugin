@@ -113,7 +113,8 @@ test('test_portsFrom_sinkToast_forwardsText', async () => {
   expect(calls.toasts).toEqual(['hello'])
 })
 
-test('test_portsFrom_run_isRateLimited', async () => {
+// Waits out a real rate-limit window: about 2.5 s at load 50, past 5 s beside a full ci.sh, so it gets a longer budget.
+test('test_portsFrom_run_isRateLimited', { timeoutMs: 15_000 }, async () => {
   const kit = createKit()
   const starts: number[] = []
   const { backend } = makeBackend()

@@ -56,7 +56,8 @@ export function createHotLoopDetector(): HotLoopDetector {
 }
 
 export type HealthInput = {
-  phase: 'connecting' | 'live' | 'stale'
+  /** `backoff` here is the CLI's own wait inside a running child, timed like connecting. */
+  phase: 'connecting' | 'backoff' | 'live' | 'stale'
   now: number
   connectingSince: number
   lastFrameAt: number | null
@@ -66,7 +67,7 @@ export type HealthVerdict = 'ok' | 'stale' | 'kill'
 
 export function checkHealth(input: HealthInput): HealthVerdict {
   const { phase, now, connectingSince, lastFrameAt, connectedAt } = input
-  if (phase === 'connecting') return now - connectingSince >= TIMING.connectingTimeoutMs ? 'kill' : 'ok'
+  if (phase === 'connecting' || phase === 'backoff') return now - connectingSince >= TIMING.connectingTimeoutMs ? 'kill' : 'ok'
   const since = lastFrameAt ?? connectedAt
   if (since === null) return 'ok'
   const quiet = now - since

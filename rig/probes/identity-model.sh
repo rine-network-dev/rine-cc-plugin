@@ -57,7 +57,7 @@ wait_link() {
 }
 
 leg_model() {
-    local fresh="$IDROOT/F"
+    local fresh="$IDROOT/fresh"
     make_plugin_copy "$MODEL_PLUGIN" --keep-mcp
     mkdir -p "$fresh"
     git -C "$fresh" init -q

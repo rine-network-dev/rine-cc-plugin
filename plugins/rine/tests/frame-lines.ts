@@ -1,5 +1,5 @@
-export function lifecycleLine(state: string): string {
-  return JSON.stringify({ event: 'lifecycle', data: { state, attempt: 1 } }) + '\n'
+export function lifecycleLine(state: string, extra: Record<string, unknown> = {}): string {
+  return JSON.stringify({ event: 'lifecycle', data: { state, attempt: 1, ...extra } }) + '\n'
 }
 
 export function heartbeatLine(): string {

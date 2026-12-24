@@ -20,7 +20,8 @@ export type StreamMessage = {
 export type InvalidReason = 'json' | 'shape' | 'oversized'
 
 export type Frame =
-  | { kind: 'lifecycle'; state: LifecycleState }
+  /** `backoffMs`: how long the CLI waits before its next attempt, sent on `reconnecting`; null when it gave none. */
+  | { kind: 'lifecycle'; state: LifecycleState; backoffMs: number | null }
   | { kind: 'heartbeat' }
   | { kind: 'message'; message: StreamMessage }
   | { kind: 'ignored'; event: string }
@@ -79,7 +80,9 @@ export function parseFrame(line: string): Frame {
   if (event === LIFECYCLE_EVENT && isRecord(envelope.data)) {
     const state = envelope.data.state
     if (typeof state === 'string' && LIFECYCLE_STATES.includes(state)) {
-      return { kind: 'lifecycle', state: state as LifecycleState }
+      const wait = envelope.data.backoff_ms
+      const backoffMs = typeof wait === 'number' && Number.isFinite(wait) && wait > 0 ? wait : null
+      return { kind: 'lifecycle', state: state as LifecycleState, backoffMs }
     }
   }
   return { kind: 'ignored', event }

@@ -47,7 +47,7 @@ ls "$SRC/$ADDON"/*.node >/dev/null 2>&1 \
 # while the build under test is another binary.
 BUILT="$SRC/$MLS/rine-mls.linux-$ARCH-gnu.node"
 cmp -s "$BUILT" "$SRC/$ADDON/rine-mls.linux-$ARCH-gnu.node" \
-    || { printf 'FAIL  the staged rine-mls addon in %s is missing or differs from the built %s — rebuild and stage it with scripts/build-mls-artifacts.sh\n' "$ADDON" "${BUILT#"$SRC"/}"; exit 1; }
+    || { printf 'FAIL  the staged rine-mls addon in %s differs from the built %s — run scripts/refresh-mls-local.sh on the host\n' "$ADDON" "${BUILT#"$SRC"/}"; exit 1; }
 
 rm -rf "$STAGE" "$TARBALLS" "$SCRATCH/node_modules" "$SCRATCH/package.json" "$SCRATCH/package-lock.json"
 mkdir -p "$STAGE" "$TARBALLS"
