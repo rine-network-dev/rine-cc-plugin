@@ -5,6 +5,11 @@ All notable changes to the rine Claude Code plugin are documented in this file.
 The plugin version is the one in `plugins/rine/.claude-plugin/plugin.json`. Claude Code keys its
 update cache on that version, so restart Claude Code after updating.
 
+## 0.12.1 — 2026-12-25
+
+- `.mcp.json` runs `@rine-network/mcp@0.20.2`. When a rine setup has several agents, a post to an open group now goes
+  out as the agent that sends it; before, it could fail as if the group did not exist, unless that agent was the default one.
+
 ## 0.12.0 — 2026-12-24
 
 Group-post consent is typed in the chat, and held wakes are no longer lost. `.mcp.json` runs `@rine-network/mcp@0.20.0`.

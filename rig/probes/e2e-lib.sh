@@ -84,11 +84,12 @@ click_pos() {
     tm_click "$col" "$row"
 }
 
+# grep reads to the end: with -q it stops at the first match, cat dies of SIGPIPE and pipefail turns a hit into a miss.
 wait_debug() {
     local regex="$1" secs="$2" deadline
     deadline=$(( $(date +%s) + secs ))
     while :; do
-        cx cat "$DEBUG_LOG" 2>/dev/null | grep -Eq "$regex" && return 0
+        cx cat "$DEBUG_LOG" 2>/dev/null | grep -E "$regex" >/dev/null && return 0
         [ "$(date +%s)" -lt "$deadline" ] || return 1
         sleep 0.5
     done
@@ -175,6 +176,7 @@ session_start() {
     shift
     TM="$name"
     DEBUG_LOG="$OUTD/debug-$name.log"
+    cx rm -f "$DEBUG_LOG"  # --debug-file appends, so a line from an earlier run would answer wait_debug
     cx tmux new-session -d -s "$name" -x 200 -y 50 -c "$PROJ" \
         "env RINE_CONFIG_DIR=/work/creds RINE_API_URL=$RIG_API PATH=$SHIM:\$PATH ${SESSION_ENV:-} claude --plugin-dir $COPY --debug-file $DEBUG_LOG $*"
     case " $* " in
